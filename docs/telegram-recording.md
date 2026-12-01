@@ -51,7 +51,7 @@ Fixed arguments come first, in order. Options follow in any order. An option's v
 - Where names must be unique, as for Members, Accounts, and Categories, Kitty compares them the way matching reads them. So "Jo-Ann" can't be added while "Joann" exists, because both read as `joann`.
 - Untracked money is never matched as an Account. `/transfer`, `/income`, `from:`, and `into:` can't name it, and naming it is a problem (ADR 0012).
 - Zero matches, or two or more, is a problem. The usage reply lists the candidates.
-- A Category must already exist. An unknown name gets a problem with the closest candidates, and the bot never creates it.
+- A Category must already exist in the Group the command goes to. An unknown name gets a problem with the closest candidates and a pointer to `/category new`, and the bot never creates it.
 
 ### Splits
 
@@ -71,8 +71,8 @@ Fixed arguments come first, in order. Options follow in any order. An option's v
 ### Chat rules
 
 - `/transfer` and `/income` in a group chat record nothing. The bot replies with an "Open private chat" button.
-- A receipt in a group chat leaves out the Account, because other Members never see a Member's Accounts. When the sender is the Payer, they get a private line, "Paid from your Cash (default)". When another Member's money moved, that Member gets a Notification in their private chat that it went to their Untracked money. The Notification has the same Edit button as a receipt, so they can name their Account with `from:` or `into:` without showing it to the group. A receipt in the private chat names the Account.
-- Command menus differ by chat type. In private chats: `/expense /transfer /income /loan /settle /balance /stats /group /member /account /help /privacy /export /erase`. In group chats: `/expense /loan /settle /balance /stats /group /member /help`.
+- A receipt in a group chat leaves out the Account, because other Members never see a Member's Accounts. When the sender is the Payer, they get a private line, "Paid from your Cash (default)". When another Member's money moved, that Member gets a Notification that it went to their Untracked money, and it lets them pick an Account. A receipt in the private chat names the Account.
+- Command menus differ by chat type. In private chats: `/expense /transfer /income /loan /settle /balance /stats /group /member /category /account /help /privacy /export /erase`. In group chats: `/expense /loan /settle /balance /stats /group /member /category /help`.
 
 ### Edit and Delete
 
@@ -108,7 +108,7 @@ Ana is in three Groups: Personal, Flat 3B (with Ben and Cara), and Lisbon trip (
 
 | Command | Group |
 |---|---|
-| `/expense 4.50 coffee` | Personal, because no other Member is named. |
+| `/expense 4.50 eating-out` | Personal, because no other Member is named. |
 | `/expense 36.90 groceries in:flat3b` | Flat 3B, named with `in:`. |
 | `/expense 20 eating-out split:@ana,@cara` | Flat 3B, the only Group Ana shares with Cara. |
 | `/expense 20 eating-out split:@ana,@ben` | A problem: Ana shares both Flat 3B and Lisbon trip with Ben. The usage reply lists both Groups. |
@@ -154,7 +154,7 @@ In a group chat, `/transfer` and `/income` record nothing. The bot replies with 
 |---|---|
 | `/expense groceries 8` | The fixed arguments are in the wrong order. The usage reply shows `/expense@kitty_bot <amount> <category> [at:] [by:] [from:] [split:] [in:] [note:]` and an example. |
 | `/expense 1,000 rent` | The amount is ambiguous. The reply says to write `1000`. |
-| `/expense 36.90 lunch` | No Category is named "lunch". The reply lists the closest Categories. |
+| `/expense 36.90 lunch` | No Category is named "lunch". The reply lists the closest Categories and suggests `/category new lunch`. |
 | `/expense 36.90 groceries by:@ben from:bank` | `from:` is allowed only when the sender is the Payer. |
 | `/expense 36.90 groceries split:@ana=20,@ben=50%` | Amounts and percentages are mixed. |
 | `/expense 36.90 groceries in:lisbon` | Sent in the Flat 3B group chat: this chat records for Flat 3B, so the reply points to the private chat. |
@@ -372,6 +372,268 @@ Ana, Ben, and Cara are Users. Dad is a Placeholder Member.
 | `/member remove father` | A problem: Father has Postings. |
 | `/member claim father` | The bot sends Ana a single-use Invite code in her private chat and posts "Sent to you privately". Dad joins with it and becomes that Member. Every Member gets a Notification, and the Member stays "Father" until Dad renames it. |
 | `/member add Dad in:personal` | A problem: a Personal Group has no Placeholder Members. |
+
+## Managing Groups, Members, and Accounts
+
+Decided in [How Members manage Groups and Accounts](https://github.com/potluck-labs/kitty/issues/37). These commands follow the grammar above: fixed arguments, then `key:value` options, and names matched as in "Names".
+
+### Commands
+
+Three commands each take an action word. A command with no action word shows a list.
+
+| Command | What it does | Where |
+|---|---|---|
+| `/group` | Shows the Group, its Members, and its chat. | Both |
+| `/group new <name>` | Makes a Group with the sender as its only Member. | Private |
+| `/group rename <name>` | Renames the Group. | Both |
+| `/group invite` | Shows the Group's Invite code as a join link or a Join button. | Both |
+| `/group link` | Sends an "Add to a group chat" button. | Private |
+| `/group unlink` | Removes the link between the Group and its chat. | Both |
+| `/member add <name>` | Adds a Placeholder Member. | Both |
+| `/member rename <name> <new name>` | Renames a Placeholder Member. `/member rename me <new name>` renames the sender. | Both |
+| `/member remove <name>` | Removes a Placeholder Member that has no Postings. | Both |
+| `/member claim <name>` | Issues a single-use Invite code for a Claim of that Placeholder Member. | Both |
+| `/account` | Lists the sender's Accounts with their balances. | Private |
+| `/account new <name> [opening balance]` | Makes an Account. The opening balance defaults to 0. | Private |
+| `/account rename <name> <new name>` | Renames an Account. | Private |
+| `/account opening <name> <amount>` | Changes the amount of an Account's opening balance. | Private |
+| `/account default <name>` | Makes an Account the Default Account. | Private |
+| `/account delete <name>` | Deletes an Account. | Private |
+
+- A new name runs to the end of the line or the next `key:`, so `/group new Lisbon trip` works. An existing name is one word, typed as in "Names".
+- An opening balance may be zero or below zero, as for a credit card. This is the only amount that may be.
+- `/account` in a group chat records nothing. The bot replies with an "Open private chat" button.
+- **Which Group**: in a group chat, the command always acts on the linked Group, and `in:` gets the same problem as for recording. In the private chat, `in:` names the Group. Without `in:`, the Group is the sender's only Group besides their Personal Group. If they have none or several, it is a problem that lists them.
+
+### Signing up and the first Account
+
+- At sign-up, Kitty makes the User, their Personal Group, and their Untracked money. It makes no other Account, and it asks no setup questions.
+- Until a User makes an Account, they have no Default Account. Their own side of a Transaction uses Untracked money, and the receipt says so. Income gets a problem that asks them to make an Account first.
+- A User's first Account becomes their Default Account. Moving earlier payments into it is a normal edit, and ADR 0012's correction keeps its balance right.
+
+### Accounts
+
+- Account names are unique among one User's Accounts. "untracked" is reserved for Untracked money.
+- Changing an opening balance changes its amount only. Its timestamp stays the time the Account was made (ADR 0012).
+- Any Account except Untracked money can be the Default Account.
+- An Account can be deleted only while its only Posting is the opening balance. The Default Account and Untracked money can never be deleted.
+
+### Groups from a group chat
+
+- In a chat with no linked Group, `/start@kitty_bot` makes a Group named after the chat title. Kitty links the chat to it, and the sender becomes its first Member. The bot posts a Join button.
+- If the title is "Personal", or has no letters or digits (such as "🏠🏠" or "!!!"), the Group is named "Group chat". The reply asks for a `/group rename`.
+- The sender must be a User. Otherwise Kitty makes nothing, and the bot replies with a "Sign up first" button. Messages from anonymous admins are ignored.
+- In a chat that is already linked, `/start@kitty_bot` posts the Join button again.
+
+### Joining with an Invite code
+
+- Each Group has one Invite code, and many people can use it. A Channel shows it as a link: the Join button and the join link are the deep link `t.me/kitty_bot?start=<code>`.
+- The link opens the private chat. A User joins at once. A new person first sees the privacy notice and taps "I agree". The Group gets a Notification.
+- An Invite code for a Claim works once and is tied to one Placeholder Member (ADR 0011). `/member claim` always sends it to the sender's private chat. In a group chat, the bot posts "Sent to you privately".
+- Expiry, cancelling a code, and leaving a Group are not decided yet.
+
+### Linking a Group to a group chat
+
+- A chat is linked to at most one Group, and a Group to at most one chat in each Channel. A link to a chat or Group that already has one gets a problem that says to send `/group unlink` first.
+- Any Member may link or unlink. Every Member gets a Notification.
+- `/group link` sends an "Add to a group chat" button, the deep link `t.me/kitty_bot?startgroup=<code>`. The Member picks a chat, Telegram adds the bot if needed, and the bot gets `/start@kitty_bot <code>` there and links the chat. The code works once, stops working after 1 hour, and a new `/group link` cancels it.
+- Removing the bot from the chat keeps the link. If the bot is added again, the chat works with its Group at once.
+- A Group's own id never changes. The link stores the Telegram chat id as a value that can change. When a group becomes a supergroup, the bot sends the backend the new chat id. It does this when it sees `migrate_to_chat_id` or `migrate_from_chat_id`, or when a send fails with `migrate_to_chat_id`. After a failed send, it also sends again.
+
+### Group names
+
+- Group names need not be unique. A User who joins a second Group with the same name as one of theirs gets a warning that `in:` matches both, and a pointer to `/group rename`.
+- Any Member may rename a Group. Every Member gets a Notification.
+- A Group name doesn't follow the chat title after the Group is made.
+- "Personal" is reserved for Personal Groups. A Personal Group can't be renamed, has no Invite codes or Placeholder Members, and can't be linked to a chat.
+
+### Member names
+
+- A name belongs to the Member, so one User can be "Ben" in one Group and "Dad" in another.
+- A User who joins is named after their Telegram first name. Later changes in Telegram don't change it.
+- Names are unique among a Group's current Members. If the first name is taken, Kitty adds the first letter of the last name, as in "Ben N.". If that is taken too, or there is no last name, Kitty adds a number, as in "Ben 2". The bot tells the new Member how to rename.
+- `me` and names starting with `@` are reserved.
+- Only a User renames their own Member. Any Member renames a Placeholder Member (ADR 0011).
+- After a Claim, the Member keeps the Placeholder Member's name until its User renames it.
+- When a User leaves a Group, their Member's name is free for others to use.
+
+### Examples
+
+Ana, Ben, and Cara are Users. Dad is a Placeholder Member.
+
+**Signing up**
+
+| Step | What happens |
+|---|---|
+| Ana starts the bot and taps "I agree" | Kitty makes her User, her Personal Group, and her Untracked money. She has no Default Account yet. |
+| `/expense 4.50 eating-out` | Recorded in Personal, from Untracked money. The receipt says: "From Untracked money. Add your Accounts with `/account new`." |
+| `/income 2400` | A problem: "Make an Account first." |
+| `/account new bank 150` | Bank opens at €150. It is her first Account, so it becomes her Default Account. |
+| Ana edits that Expense to `from:bank` | Bank still shows €150. The Expense happened before Bank opened, so Kitty adds a correction (ADR 0012). |
+| `/expense 3 eating-out` | From Bank, her Default Account. |
+
+**Accounts, in Ana's private chat**
+
+| Command | What happens |
+|---|---|
+| `/account` | Lists her Accounts with their balances, and marks Bank as the Default Account. |
+| `/account new cash` | Cash opens at 0. |
+| `/account new visa -320` | Visa opens at −€320, a credit card debt. |
+| `/account opening cash 40` | Cash's opening balance becomes €40. The time it opened stays the same. |
+| `/account rename visa credit-card` | Visa becomes "Credit card". |
+| `/account default cash` | Cash becomes the Default Account. |
+| `/account default untracked` | A problem: Untracked money can't be the Default Account. |
+| `/account new Bank` | A problem: Ana already has an Account named Bank. |
+| `/account new untracked` | A problem: the name is reserved. |
+| `/account delete credit-card` | Deleted, because it has only its opening balance. |
+| `/account delete bank` | A problem: Bank has Transactions. |
+| `/account delete cash` | A problem: Cash is the Default Account. |
+| `/account` in a group chat | Records nothing. The bot replies with an "Open private chat" button. |
+
+**A Group from a group chat**
+
+| Step | What happens |
+|---|---|
+| Ana adds the bot to the chat "Flat 3B" and sends `/start@kitty_bot` | Kitty makes Flat 3B and links the chat. Ana is its first Member. The bot posts "Flat 3B is ready" with a Join button. |
+| Ben taps Join | His private chat opens, and he joins at once. The group chat gets "Ben joined Flat 3B". |
+| Cara taps Join | She is new to Kitty. She sees the privacy notice, taps "I agree", and joins. |
+| Ben taps Join again | "You are already in Flat 3B." |
+| Someone sends `/start@kitty_bot` again | The bot posts the Join button again, with the same Invite code. |
+| Dan, who is not a User, sends `/start@kitty_bot` in a new chat | Kitty makes nothing. The bot replies with a "Sign up first" button. |
+| An anonymous admin sends `/start@kitty_bot` | Ignored. |
+| Ana sends `/start@kitty_bot` in a chat titled "🏠🏠" | Kitty makes a Group named "Group chat". The reply asks for a `/group rename`. |
+
+**A Group from the private chat**
+
+| Step | What happens |
+|---|---|
+| `/group new Lisbon trip` | Kitty makes Lisbon trip with Ana as its only Member. The bot replies with a join link to share and an "Add to a group chat" button. |
+| Ben taps the join link Ana sent him | He joins Lisbon trip. |
+| `/group invite` | If Lisbon trip is Ana's only Group besides Personal, the bot shows its join link. If she is also in Flat 3B, it is a problem that lists both, and she sends `/group invite in:lisbon`. |
+
+**Linking a Group to a chat**
+
+| Step | What happens |
+|---|---|
+| `/group link in:lisbon` | The bot replies with an "Add to a group chat" button. The button works once, for 1 hour. |
+| Ana taps it and picks the chat "Portugal 🇵🇹" | The chat now records for Lisbon trip. Every Member gets a Notification. |
+| Ben taps a forwarded copy of the same button | A problem: the button has already been used. |
+| Ana links Lisbon trip to a second chat | A problem: Lisbon trip already has a chat. Send `/group unlink` first. |
+| Ana links Flat 3B to "Portugal 🇵🇹" | A problem: this chat already records for Lisbon trip. |
+| Cara removes the bot from "Flat 3B", then adds it again | The chat still records for Flat 3B. Kitty makes no new Group. |
+| `/group unlink` in the "Flat 3B" chat | The link is removed. Flat 3B and its Transactions stay. |
+
+**When Telegram changes the chat id**
+
+| Step | What happens |
+|---|---|
+| The chat "Flat 3B" becomes a supergroup | The bot sends the new chat id to the backend, which updates the link. Flat 3B's own id doesn't change. |
+| Someone taps Edit on an old receipt | It works as before. |
+| A send to the old chat id fails | The bot updates the link and sends again. |
+
+**Group names**
+
+| Step | What happens |
+|---|---|
+| `/group rename Flat 3C` in the Flat 3B chat | Renamed. Every Member gets a Notification. |
+| Someone changes the chat title to "Flat 3C 🎄" | The Group name stays "Flat 3C". |
+| Ana, already in "Flat", joins Ben's new Group "Flat" | The join works. The bot warns: "You now have two Groups named Flat, so `in:flat` matches both. Rename one with `/group rename`." |
+| `/expense 20 groceries in:flat` in Ana's private chat | A problem: two Groups match. The reply lists both. |
+| `/group new Personal` | A problem: "Personal" is reserved. |
+| `/group rename Home in:personal` | A problem: a Personal Group can't be renamed. |
+| `/group invite in:personal` | A problem: no one can join a Personal Group. |
+| `/group link in:personal` | A problem: a Personal Group can't have a chat. |
+
+**Member names**
+
+| Step | What happens |
+|---|---|
+| Ben Kowalski joins Flat 3B | His Member name is "Ben". |
+| Ben Novak joins | His Member name is "Ben N.". The bot tells him: "Change it with `/member rename me <name>`." |
+| A third Ben, with no last name, joins | His Member name is "Ben 2". |
+| Ben Novak sends `/member rename me Benny` | He is "Benny" in Flat 3B. His names in other Groups don't change. |
+| Cara sends `/member rename me Ben` | A problem: Flat 3B already has a Ben. |
+| Cara sends `/member rename ben Bob` | A problem: only Ben may rename Ben. |
+| Ben changes his Telegram name to "Benji" | His Member name stays "Ben". |
+| `/member rename me @cara` or `/member rename me me` | A problem: these names are reserved. |
+
+**Placeholder Members, in the Lisbon trip chat**
+
+| Command | What happens |
+|---|---|
+| `/member add Dad` | Dad is added as a Placeholder Member. |
+| `/expense 60 eating-out by:dad` | Dad paid, from his own Untracked money. |
+| `/member rename dad Father` | Renamed. Any Member may do this. |
+| `/member remove father` | A problem: Father has Postings. |
+| `/member claim father` | The bot sends Ana a single-use Invite code in her private chat and posts "Sent to you privately". Dad joins with it and becomes that Member. Every Member gets a Notification, and the Member stays "Father" until Dad renames it. |
+| `/member add Dad in:personal` | A problem: a Personal Group has no Placeholder Members. |
+
+## Categories
+
+Decided in [Who owns Categories and how Members manage them](https://github.com/potluck-labs/kitty/issues/41). These commands follow the grammar above: fixed arguments, then `key:value` options, and names matched as in "Names".
+
+### Who owns them
+
+- Every Group owns its own Categories, and that includes Personal Groups. Flat 3B's "Groceries" and Lisbon trip's "Groceries" are two Categories.
+- A new Group starts with these 11, in this order: Groceries, Eating out, Household, Rent, Utilities, Transport, Travel, Entertainment, Shopping, Gifts, Other. They are stored in English, and the bot shows them as stored.
+- No default Category names health, religion, or donations (GDPR Art. 9). A Group may make such a Category itself, by `/category new` or by a rename.
+- Any Member may add, rename, or delete a Category. A Placeholder Member can't, and a User who has left the Group is no longer a Member.
+- A rename sends every Member a Notification with the old and the new name, as `/group rename` does. A rename changes the label on the Expenses of all Members, and it isn't a revision, so the history of a Transaction doesn't show it. The Notification is how Members learn about it. Adding or deleting a Category sends no Notification, because no Expense changes.
+
+### Commands
+
+| Command | What it does | Where |
+|---|---|---|
+| `/category` | Lists the Group's Categories. | Both |
+| `/category new <name>` | Adds a Category. | Both |
+| `/category rename <name> <new name>` | Renames a Category. | Both |
+| `/category delete <name>` | Deletes a Category that no Expense has ever used. | Both |
+
+- The Group is chosen as for `/group`: in a group chat, the linked Group. In the private chat, `in:` or the sender's only Group besides their Personal Group. `/category in:personal` reaches the Personal Group.
+- A new name runs to the end of the line or the next `key:`, so `/category new Climbing gear` works. An existing name is one word, typed as in "Names".
+
+### Rules
+
+- Two Categories in one Group can't have the same normalized name. The normalized name is the letters and digits only, ignoring case and accents, as in "Names". Prefixes don't count. So a Group can't have both "Eating out" and "eating-out", but it can have both "Eat" and "Eating out".
+- A rename doesn't compare a Category with itself, so "Groceries" can become "groceries". A name has at least one letter or digit and at most 32 characters. No name is reserved.
+- Renaming a Category relabels every Expense in it, because an Expense points to the Category, not to its name.
+- A Category can be deleted only while no Posting in any revision uses it. Postings never change (ADR 0004), so an old revision keeps its Category. This means that a deleted Expense, or an Expense edited to another Category, still blocks the delete. A Category that has been used is renamed instead.
+- The problem reply for a blocked delete says that old revisions and deleted Expenses count, and it suggests a rename.
+- A Group always keeps at least one Category, so the last one can't be deleted. "Other" is an ordinary Category.
+- When a recording command names an unknown Category, the usage reply lists the closest Categories and suggests `/category new <name>`. The bot still never makes a Category on the spot.
+- In the private chat, the suggestion also has `in:<group>` for the Group that the command was going to. So the suggested command adds the Category to that Group and not to another one. In a group chat, the suggestion has no `in:`, because the chat's Group is the only choice.
+
+### Category totals across Groups
+
+- The personal view of Category totals adds up Categories that have the same normalized name. So Flat 3B's "Groceries" and Lisbon trip's "groceries" are one row. "Food" stays its own row, and so do "Eat" and "Eating out".
+- A row has the name, the amount, and the ids of the Categories behind it. Its name is the name of the Category with the largest amount in the row. If two Categories have the same amount, the row uses the name of the Category that was made first.
+- With a Group filter, every row is one Category.
+
+### Examples
+
+Ana is in Personal, Flat 3B (with Ben and Cara), and Lisbon trip (with Ben).
+
+| Command | What happens |
+|---|---|
+| `/category` in the Flat 3B chat | Lists Flat 3B's Categories, starting with the 11 defaults. |
+| `/category new Climbing gear` in the Flat 3B chat | Flat 3B gets the Category "Climbing gear". Lisbon trip doesn't. |
+| `/category new climbing-gear` in the Flat 3B chat | A problem: Flat 3B already has "Climbing gear". |
+| `/category new Climbing gear in:lisbon` in Ana's private chat | Lisbon trip gets its own "Climbing gear". |
+| `/category rename groceries GROCERIES` in the Flat 3B chat | Renamed. The new name doesn't conflict with the Category itself. Every Member gets a Notification. |
+| `/category rename eating-out Restaurants` in the Flat 3B chat | Every Flat 3B Expense in Eating out now shows Restaurants. Every Flat 3B Member gets a Notification: "Ana renamed Eating out to Restaurants." Lisbon trip's Eating out doesn't change. |
+| `/category delete rent` in the Flat 3B chat | Deleted, because no Expense has ever used it. |
+| `/category delete groceries` in the Flat 3B chat | A problem: Groceries has been used. The reply says that old revisions and deleted Expenses count, and suggests a rename. |
+| `/category delete transport` in the Flat 3B chat, after its only Transport Expense was edited to Travel | A problem: an old revision of that Expense still uses Transport. |
+| `/expense 36.90 lunch` in the Flat 3B chat | A problem: no Category is named "lunch". The reply lists the closest ones and suggests `/category new lunch`. |
+| `/expense 4.50 pharmacy` in Ana's private chat | A problem: no Category is named "pharmacy". The Expense was going to Personal, so the reply suggests `/category new pharmacy in:personal`. |
+| `/category new Pharmacy in:personal` in Ana's private chat | Ana's Personal Group gets "Pharmacy". It is her own choice, not a default. |
+| `/stats` in Ana's private chat | Groceries from Personal, Flat 3B, and Lisbon trip is one row. Flat 3B's Restaurants and Lisbon trip's Eating out are two rows. |
+
+A separate case, in a Group whose only Category is Other:
+
+| Command | What happens |
+|---|---|
+| `/category delete other` | A problem: a Group keeps at least one Category. |
 
 ## Later: line, then card
 
