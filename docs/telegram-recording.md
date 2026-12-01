@@ -199,7 +199,7 @@ Three commands each take an action word. A command with no action word shows a l
 | `/account rename <name> <new name>` | Renames an Account. | Private |
 | `/account opening <name> <amount>` | Changes the amount of an Account's opening balance. | Private |
 | `/account default <name>` | Makes an Account the Default Account. | Private |
-| `/account delete <name>` | Deletes an Account. | Private |
+| `/account delete <name>` | Closes an Account, so it no longer shows. | Private |
 
 - A new name runs to the end of the line or the next `key:`, so `/group new Lisbon trip` works. An existing name is one word, typed as in "Names".
 - An opening balance may be zero or below zero, as for a credit card. This is the only amount that may be.
@@ -214,10 +214,12 @@ Three commands each take an action word. A command with no action word shows a l
 
 ### Accounts
 
-- Account names are unique among one User's Accounts. "untracked" is reserved for Untracked money.
-- Changing an opening balance changes its amount only. Its timestamp stays the time the Account was made (ADR 0012).
+- Account names are unique among one User's open Accounts. "untracked" is reserved for Untracked money.
+- An Account's opening balance is the sum of its Postings against the Opening balance Ledger account (ADR 0012). `/account new` adds one such Posting, even for 0.
+- Postings never change (ADR 0004), and the backend can't update them (ADR 0013). So changing an opening balance adds a Posting that cancels the old amount and a Posting with the new amount. Both use the time the Account was made, so the opening time never moves (ADR 0012).
 - Any Account except Untracked money can be the Default Account.
-- An Account can be deleted only while its only Posting is the opening balance. The Default Account and Untracked money can never be deleted.
+- An Account can be deleted only while it has no Postings except its opening balance Postings. The Default Account and Untracked money can never be deleted.
+- Deleting an Account closes it. Kitty removes no rows, because Postings are append-only (ADR 0004, ADR 0013). A closed Account doesn't show in `/account`, can't be named with `from:` or `into:`, and its name is free for a new Account. Erasure removes closed Accounts with the rest (ADR 0009).
 
 ### Groups from a group chat
 
@@ -237,7 +239,7 @@ Three commands each take an action word. A command with no action word shows a l
 
 - A chat is linked to at most one Group, and a Group to at most one chat in each Channel. A link to a chat or Group that already has one gets a problem that says to send `/group unlink` first.
 - Any Member may link or unlink. Every Member gets a Notification.
-- `/group link` sends an "Add to a group chat" button, the deep link `t.me/kitty_bot?startgroup=<code>`. The Member picks a chat, Telegram adds the bot if needed, and the bot gets `/start@kitty_bot <code>` there and links the chat. The code works once, stops working after 1 hour, and a new `/group link` cancels it.
+- `/group link` sends an "Add to a group chat" button, the deep link `t.me/kitty_bot?startgroup=<code>`. The Member picks a chat, Telegram adds the bot if needed, and the bot gets `/start@kitty_bot <code>` there and links the chat. The code is a Link code, not an Invite code: no one joins a Group with it. It works once, stops working after 1 hour, and a new `/group link` cancels it.
 - Removing the bot from the chat keeps the link. If the bot is added again, the chat works with its Group at once.
 - A Group's own id never changes. The link stores the Telegram chat id as a value that can change. When a group becomes a supergroup, the bot sends the backend the new chat id. It does this when it sees `migrate_to_chat_id` or `migrate_from_chat_id`, or when a send fails with `migrate_to_chat_id`. After a failed send, it also sends again.
 
@@ -280,13 +282,15 @@ Ana, Ben, and Cara are Users. Dad is a Placeholder Member.
 | `/account` | Lists her Accounts with their balances, and marks Bank as the Default Account. |
 | `/account new cash` | Cash opens at 0. |
 | `/account new visa -320` | Visa opens at −€320, a credit card debt. |
-| `/account opening cash 40` | Cash's opening balance becomes €40. The time it opened stays the same. |
+| `/account opening cash 40` | Cash's opening balance becomes €40. Kitty adds a Posting that cancels the €0 and a Posting of €40, both at the time Cash opened. |
 | `/account rename visa credit-card` | Visa becomes "Credit card". |
 | `/account default cash` | Cash becomes the Default Account. |
 | `/account default untracked` | A problem: Untracked money can't be the Default Account. |
 | `/account new Bank` | A problem: Ana already has an Account named Bank. |
 | `/account new untracked` | A problem: the name is reserved. |
-| `/account delete credit-card` | Deleted, because it has only its opening balance. |
+| `/account delete credit-card` | Closed, because it has only its opening balance. Its Postings stay, but it no longer shows in `/account`. |
+| `/expense 12 lunch from:credit-card` | A problem: Ana has no open Account named Credit card. |
+| `/account new credit-card` | Allowed, because the closed Account's name is free. |
 | `/account delete bank` | A problem: Bank has Transactions. |
 | `/account delete cash` | A problem: Cash is the Default Account. |
 | `/account` in a group chat | Records nothing. The bot replies with an "Open private chat" button. |
