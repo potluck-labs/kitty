@@ -55,11 +55,11 @@ A place that holds one User's money, such as cash or a bank account, with an ope
 _Avoid_: Wallet, source, bank
 
 **Default Account**:
-The Account Kitty picks first when a User records a Transaction themselves. Every User always has one, and it is never Untracked money.
+The Account Kitty picks first when a User records a Transaction themselves. A User's first Account becomes it, and it is never Untracked money. A new User has none until they add an Account.
 _Avoid_: Main account, primary account
 
 **Untracked money**:
-The Account that holds money someone else recorded on a User's or Placeholder Member's behalf, until the owner moves it to a real Account. Every User has one for all their Groups, and every Placeholder Member has its own.
+The Account that holds money with no real Account yet: money someone else recorded on a User's or Placeholder Member's behalf, or money a User recorded before they added any Account. It stays there until the owner moves it to a real Account. Every User has one for all their Groups, and every Placeholder Member has its own.
 _Avoid_: Unknown account, pending account
 
 ## Transactions

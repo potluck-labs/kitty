@@ -2,7 +2,7 @@
 
 When Ana records an Expense that Ben paid, Kitty can't know which of Ben's Accounts paid, and a Placeholder Member has no Accounts at all. So every User and every Placeholder Member has one Account named Untracked money. Whenever someone else records money moving in or out of a person, such as the Payer of an Expense or the receiver of a Loan or Settlement, that person's side goes to their Untracked money. The person moves it to a real Account by editing the Transaction, which is a normal revision. This reverses "the Payer's Default Account pays" from the permissions ticket. The Default Account is now only the Account Kitty picks first when a User records something themselves.
 
-Untracked money is created at sign-up at 0 and has no opening balance. Its owner can't delete or rename it, pick it when recording, or put Income into it. A User has one across all Groups. A Placeholder Member has its own, because Kitty doesn't know that "Dad" in two Groups is one person.
+Untracked money is created at sign-up at 0 and has no opening balance. Sign-up creates no other Account, so a new User has no Default Account until they add one. Until then, their own side of a Transaction they record also goes to Untracked money, as decided in [Endpoints and Notification types in the Channel API](https://github.com/potluck-labs/kitty/issues/23). Its owner can't delete or rename it, pick it when recording, or put Income into it. A User has one across all Groups. A Placeholder Member has its own, because Kitty doesn't know that "Dad" in two Groups is one person.
 
 ## Opening balances and corrections
 
