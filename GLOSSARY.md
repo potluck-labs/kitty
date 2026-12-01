@@ -17,8 +17,12 @@ A User's account in one Channel, such as a Telegram account. A User can have sev
 _Avoid_: Telegram user, login, handle
 
 **Group**:
-A set of one or more people who record shared Transactions together. A Group with one person is a personal ledger.
+A set of one or more people who record shared Transactions together.
 _Avoid_: Team, household, room
+
+**Personal Group**:
+The Group every User gets at sign-up, with only them as a Member, for money no one else shares. No one else can ever join it, and it is never linked to a Channel chat.
+_Avoid_: Private group, solo group, my group
 
 **Member**:
 A User's place in one Group, or a Placeholder Member.
@@ -40,8 +44,12 @@ _Avoid_: Account deletion, delete account, unsubscribe
 A code Kitty issues so a User can join a Group. A Channel may show it as a link, but the code belongs to Kitty.
 _Avoid_: Invite link, Telegram link
 
+**Link code**:
+A single-use code Kitty issues so a Member can link a Group to a Channel chat. It stops working after 1 hour, and a new one for the same Group cancels the old one. No one joins a Group with it.
+_Avoid_: Invite code, link token, startgroup code
+
 **Channel chat**:
-A conversation in a Channel that is linked to one Group, such as a Telegram group chat. Being in the chat does not make someone a Member.
+A conversation in a Channel that is linked to one Group, such as a Telegram group chat. A Group has at most one Channel chat in each Channel. Being in the chat does not make someone a Member.
 _Avoid_: Group chat, room
 
 **Notification**:
@@ -51,7 +59,7 @@ _Avoid_: Alert, push, message
 ## Money holders
 
 **Account**:
-A place that holds one User's money, such as cash or a bank account, with an opening balance. It belongs to the User, not to a Group, so one Account can pay for Expenses in many Groups.
+A place that holds one User's money, such as cash or a bank account, with an opening balance. It belongs to the User, not to a Group, so one Account can pay for Expenses in many Groups. Untracked money is the only Account with no opening balance.
 _Avoid_: Wallet, source, bank
 
 **Default Account**:
@@ -96,6 +104,10 @@ _Avoid_: Entry, row, line
 A Member with a Posting on a Transaction, such as the Payer or a Member with a Share. The Member who recorded a Transaction is not a Party unless they have a Posting on it.
 _Avoid_: Participant, involved Member
 
+**Note**:
+Optional free text a User adds to a Transaction, such as "salary".
+_Avoid_: Comment, description, memo
+
 **Ledger account**:
 Anything Postings add up to, such as a User's Account, a User's Category total, or what one Member owes another.
 _Avoid_: Account, bucket
@@ -107,7 +119,7 @@ _Avoid_: Ledger, wallet
 ## Balances
 
 **Account balance**:
-The money an Account holds: its opening balance plus all its Postings.
+The money an Account holds: the sum of all its Postings, including its opening balance.
 _Avoid_: Wallet balance, funds
 
 **Shared balance**:
