@@ -100,7 +100,7 @@ Ana is in three Groups: Personal, Flat 3B (with Ben and Cara), and Lisbon trip (
 
 | Command | Group |
 |---|---|
-| `/expense 4.50 coffee` | Personal, because no other Member is named. |
+| `/expense 4.50 eating-out` | Personal, because no other Member is named. |
 | `/expense 36.90 groceries in:flat3b` | Flat 3B, named with `in:`. |
 | `/expense 20 eating-out split:@ana,@cara` | Flat 3B, the only Group Ana shares with Cara. |
 | `/expense 20 eating-out split:@ana,@ben` | A problem: Ana shares both Flat 3B and Lisbon trip with Ben. The usage reply lists both Groups. |
@@ -143,7 +143,7 @@ In a group chat, `/transfer` and `/income` record nothing. The bot replies with 
 |---|---|
 | `/expense groceries 8` | The fixed arguments are in the wrong order. The usage reply shows `/expense@kitty_bot <amount> <category> [at:] [by:] [from:] [split:] [in:] [note:]` and an example. |
 | `/expense 1,000 rent` | The amount is ambiguous. The reply says to write `1000`. |
-| `/expense 36.90 lunch` | No Category is named "lunch". The reply lists the closest Categories. |
+| `/expense 36.90 lunch` | No Category is named "lunch". The reply lists the closest Categories and suggests `/category new lunch`. |
 | `/expense 36.90 groceries by:@ben from:bank` | `from:` is allowed only when the sender is the Payer. |
 | `/expense 36.90 groceries split:@ana=20,@ben=50%` | Amounts and percentages are mixed. |
 | `/expense 36.90 groceries in:lisbon` | Sent in the Flat 3B group chat: this chat records for Flat 3B, so the reply points to the private chat. |
@@ -237,7 +237,7 @@ Three commands each take an action word. A command with no action word shows a l
 - `me` and names starting with `@` are reserved.
 - Only a User renames their own Member. Any Member renames a Placeholder Member (ADR 0011).
 - After a Claim, the Member keeps the Placeholder Member's name until its User renames it.
-- A former Member's name is free for others to use.
+- When a User leaves a Group, their Member's name is free for others to use.
 
 ### Examples
 
@@ -248,11 +248,11 @@ Ana, Ben, and Cara are Users. Dad is a Placeholder Member.
 | Step | What happens |
 |---|---|
 | Ana starts the bot and taps "I agree" | Kitty makes her User, her Personal Group, and her Untracked money. She has no Default Account yet. |
-| `/expense 4.50 coffee` | Recorded in Personal, from Untracked money. The receipt says: "From Untracked money. Add your Accounts with `/account new`." |
+| `/expense 4.50 eating-out` | Recorded in Personal, from Untracked money. The receipt says: "From Untracked money. Add your Accounts with `/account new`." |
 | `/income 2400` | A problem: "Make an Account first." |
 | `/account new bank 150` | Bank opens at €150. It is her first Account, so it becomes her Default Account. |
-| Ana edits the coffee to `from:bank` | Bank still shows €150. The coffee happened before Bank opened, so Kitty adds a correction (ADR 0012). |
-| `/expense 3 coffee` | From Bank, her Default Account. |
+| Ana edits that Expense to `from:bank` | Bank still shows €150. The Expense happened before Bank opened, so Kitty adds a correction (ADR 0012). |
+| `/expense 3 eating-out` | From Bank, her Default Account. |
 
 **Accounts, in Ana's private chat**
 
@@ -358,8 +358,8 @@ Decided in [Who owns Categories and how Members manage them](https://github.com/
 
 - Every Group owns its own Categories, and that includes Personal Groups. Flat 3B's "Groceries" and Lisbon trip's "Groceries" are two Categories.
 - A new Group starts with these 11, in this order: Groceries, Eating out, Household, Rent, Utilities, Transport, Travel, Entertainment, Shopping, Gifts, Other. They are stored in English, and the bot shows them as stored.
-- No default Category names health, religion, or donations (Art. 9). A Group may make such a Category itself.
-- Any Member may add, rename, or delete a Category. Placeholder Members and former Members can't. Nobody gets a Notification.
+- No default Category names health, religion, or donations (GDPR Art. 9). A Group may make such a Category itself.
+- Any Member may add, rename, or delete a Category. A Placeholder Member can't, and a User who has left the Group is no longer a Member. Nobody gets a Notification.
 
 ### Commands
 
@@ -368,23 +368,26 @@ Decided in [Who owns Categories and how Members manage them](https://github.com/
 | `/category` | Lists the Group's Categories. | Both |
 | `/category new <name>` | Adds a Category. | Both |
 | `/category rename <name> <new name>` | Renames a Category. | Both |
-| `/category delete <name>` | Deletes a Category that no Expense uses. | Both |
+| `/category delete <name>` | Deletes a Category that no Expense has ever used. | Both |
 
 - The Group is chosen as for `/group`: in a group chat, the linked Group. In the private chat, `in:` or the sender's only Group besides their Personal Group. `/category in:personal` reaches the Personal Group.
 - A new name runs to the end of the line or the next `key:`, so `/category new Climbing gear` works. An existing name is one word, typed as in "Names".
 
 ### Rules
 
-- Names are unique within a Group under the matching rule in "Names", so a Group can't have both "Eating out" and "eating-out". A name has at least one letter or digit and at most 32 characters. No name is reserved.
+- Two Categories in one Group can't have the same normalized name. The normalized name is the letters and digits only, ignoring case and accents, as in "Names". Prefixes don't count. So a Group can't have both "Eating out" and "eating-out", but it can have both "Eat" and "Eating out".
+- A rename doesn't compare a Category with itself, so "Groceries" can become "groceries". A name has at least one letter or digit and at most 32 characters. No name is reserved.
 - Renaming a Category relabels every Expense in it, because an Expense points to the Category, not to its name.
-- A Category can be deleted only while no Posting in any revision uses it. A Category that is in use is renamed instead.
+- A Category can be deleted only while no Posting in any revision uses it. Postings never change (ADR 0004), so an old revision keeps its Category. This means that a deleted Expense, or an Expense edited to another Category, still blocks the delete. A Category that has been used is renamed instead.
+- The problem reply for a blocked delete says that old revisions and deleted Expenses count, and it suggests a rename.
 - A Group always keeps at least one Category, so the last one can't be deleted. "Other" is an ordinary Category.
 - When a recording command names an unknown Category, the usage reply lists the closest Categories and suggests `/category new <name>`. The bot still never makes a Category on the spot.
+- In the private chat, the suggestion also has `in:<group>` for the Group that the command was going to. So the suggested command adds the Category to that Group and not to another one. In a group chat, the suggestion has no `in:`, because the chat's Group is the only choice.
 
 ### Category totals across Groups
 
-- The personal view of Category totals adds up Categories whose names match under the rule in "Names". So Flat 3B's "Groceries" and Lisbon trip's "groceries" are one row, and "Food" stays its own row.
-- A row has the name, the amount, and the ids of the Categories behind it. Its name is the name of the Category with the largest amount in the row.
+- The personal view of Category totals adds up Categories that have the same normalized name. So Flat 3B's "Groceries" and Lisbon trip's "groceries" are one row. "Food" stays its own row, and so do "Eat" and "Eating out".
+- A row has the name, the amount, and the ids of the Categories behind it. Its name is the name of the Category with the largest amount in the row. If two Categories have the same amount, the row uses the name of the Category that was made first.
 - With a Group filter, every row is one Category.
 
 ### Examples
@@ -397,13 +400,21 @@ Ana is in Personal, Flat 3B (with Ben and Cara), and Lisbon trip (with Ben).
 | `/category new Climbing gear` in the Flat 3B chat | Flat 3B gets the Category "Climbing gear". Lisbon trip doesn't. |
 | `/category new climbing-gear` in the Flat 3B chat | A problem: Flat 3B already has "Climbing gear". |
 | `/category new Climbing gear in:lisbon` in Ana's private chat | Lisbon trip gets its own "Climbing gear". |
+| `/category rename groceries GROCERIES` in the Flat 3B chat | Renamed. The new name doesn't conflict with the Category itself. |
 | `/category rename eating-out Restaurants` in the Flat 3B chat | Every Flat 3B Expense in Eating out now shows Restaurants. Lisbon trip's Eating out doesn't change. |
-| `/category delete rent` in the Flat 3B chat | Deleted, because no Expense uses it. |
-| `/category delete groceries` in the Flat 3B chat | A problem: Expenses use Groceries. Rename it instead. |
-| `/category delete other` when Other is Flat 3B's last Category | A problem: a Group keeps at least one Category. |
+| `/category delete rent` in the Flat 3B chat | Deleted, because no Expense has ever used it. |
+| `/category delete groceries` in the Flat 3B chat | A problem: Groceries has been used. The reply says that old revisions and deleted Expenses count, and suggests a rename. |
+| `/category delete transport` in the Flat 3B chat, after its only Transport Expense was edited to Travel | A problem: an old revision of that Expense still uses Transport. |
 | `/expense 36.90 lunch` in the Flat 3B chat | A problem: no Category is named "lunch". The reply lists the closest ones and suggests `/category new lunch`. |
+| `/expense 4.50 pharmacy` in Ana's private chat | A problem: no Category is named "pharmacy". The Expense was going to Personal, so the reply suggests `/category new pharmacy in:personal`. |
 | `/category new Pharmacy in:personal` in Ana's private chat | Ana's Personal Group gets "Pharmacy". It is her own choice, not a default. |
 | `/stats` in Ana's private chat | Groceries from Personal, Flat 3B, and Lisbon trip is one row. Flat 3B's Restaurants and Lisbon trip's Eating out are two rows. |
+
+A separate case, in a Group whose only Category is Other:
+
+| Command | What happens |
+|---|---|
+| `/category delete other` | A problem: a Group keeps at least one Category. |
 
 ## Later: line, then card
 
