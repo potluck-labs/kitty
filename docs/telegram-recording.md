@@ -358,8 +358,9 @@ Decided in [Who owns Categories and how Members manage them](https://github.com/
 
 - Every Group owns its own Categories, and that includes Personal Groups. Flat 3B's "Groceries" and Lisbon trip's "Groceries" are two Categories.
 - A new Group starts with these 11, in this order: Groceries, Eating out, Household, Rent, Utilities, Transport, Travel, Entertainment, Shopping, Gifts, Other. They are stored in English, and the bot shows them as stored.
-- No default Category names health, religion, or donations (GDPR Art. 9). A Group may make such a Category itself.
-- Any Member may add, rename, or delete a Category. A Placeholder Member can't, and a User who has left the Group is no longer a Member. Nobody gets a Notification.
+- No default Category names health, religion, or donations (GDPR Art. 9). A Group may make such a Category itself, by `/category new` or by a rename.
+- Any Member may add, rename, or delete a Category. A Placeholder Member can't, and a User who has left the Group is no longer a Member.
+- A rename sends every Member a Notification with the old and the new name, as `/group rename` does. A rename changes the label on the Expenses of all Members, and it isn't a revision, so the history of a Transaction doesn't show it. The Notification is how Members learn about it. Adding or deleting a Category sends no Notification, because no Expense changes.
 
 ### Commands
 
@@ -400,8 +401,8 @@ Ana is in Personal, Flat 3B (with Ben and Cara), and Lisbon trip (with Ben).
 | `/category new Climbing gear` in the Flat 3B chat | Flat 3B gets the Category "Climbing gear". Lisbon trip doesn't. |
 | `/category new climbing-gear` in the Flat 3B chat | A problem: Flat 3B already has "Climbing gear". |
 | `/category new Climbing gear in:lisbon` in Ana's private chat | Lisbon trip gets its own "Climbing gear". |
-| `/category rename groceries GROCERIES` in the Flat 3B chat | Renamed. The new name doesn't conflict with the Category itself. |
-| `/category rename eating-out Restaurants` in the Flat 3B chat | Every Flat 3B Expense in Eating out now shows Restaurants. Lisbon trip's Eating out doesn't change. |
+| `/category rename groceries GROCERIES` in the Flat 3B chat | Renamed. The new name doesn't conflict with the Category itself. Every Member gets a Notification. |
+| `/category rename eating-out Restaurants` in the Flat 3B chat | Every Flat 3B Expense in Eating out now shows Restaurants. Every Flat 3B Member gets a Notification: "Ana renamed Eating out to Restaurants." Lisbon trip's Eating out doesn't change. |
 | `/category delete rent` in the Flat 3B chat | Deleted, because no Expense has ever used it. |
 | `/category delete groceries` in the Flat 3B chat | A problem: Groceries has been used. The reply says that old revisions and deleted Expenses count, and suggests a rename. |
 | `/category delete transport` in the Flat 3B chat, after its only Transport Expense was edited to Travel | A problem: an old revision of that Expense still uses Transport. |
