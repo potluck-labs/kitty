@@ -17,7 +17,7 @@ A User's account in one Channel, such as a Telegram account. A User can have sev
 _Avoid_: Telegram user, login, handle
 
 **Group**:
-A set of one or more people who record shared Transactions together. A Group with one person is a personal ledger.
+A set of one or more people who record shared Transactions together.
 _Avoid_: Team, household, room
 
 **Personal Group**:
