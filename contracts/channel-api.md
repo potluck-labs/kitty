@@ -308,7 +308,7 @@ Errors: `409 not_a_placeholder`.
 
 ## Categories
 
-Any current Member of the Group. No Notification.
+Any current Member of the Group. Only a rename writes a Notification.
 
 ### `GET /v1/groups/{group_id}/categories`
 
@@ -322,7 +322,11 @@ Errors: `409 name_taken`, `limit_reached`. `422 validation_failed` with `name_in
 
 ### `PATCH /v1/groups/{group_id}/categories/{category_id}`
 
-Request: `{name}`. Response `200`. Every Expense in it shows the new name.
+Request: `{name}`. Response `200`. Every Expense in it shows the new name. A rename is not a revision, so the Transaction history doesn't show it.
+
+Writes `category_renamed`.
+
+A new name that matches only this Category's own name, such as `groceries` for "Groceries", is not `name_taken`.
 
 Errors: `409 name_taken`. `422 validation_failed` with `name_invalid`.
 
@@ -330,7 +334,7 @@ Errors: `409 name_taken`. `422 validation_failed` with `name_invalid`.
 
 Response `204`.
 
-Errors: `409 category_in_use`, `last_category`.
+Errors: `409 category_in_use`, `last_category`. `category_in_use` means that a Posting in any revision uses the Category, so a deleted Expense or an old revision counts too.
 
 ## Accounts
 
@@ -508,7 +512,7 @@ Read-only, one endpoint per statistic and view. A Group endpoint is for current 
 
 - A balance line's `kind` is `shared` or `loan`. `amount` is always above zero, and `debtor` and `creditor` give the direction. Pairs that net to zero are left out, and an empty list means everyone is settled.
 - Category rows have a nonzero amount and are sorted largest first. The backend returns every row, and the bot trims them.
-- In the personal Category totals, Categories whose names match are one row, named after the Category with the largest amount. With `group_id`, every row is one Category.
+- In the personal Category totals, Categories whose names match are one row, named after the Category with the largest amount. If two have the same amount, the row is named after the Category that was made first. With `group_id`, every row is one Category.
 
 ## Notifications
 
@@ -562,12 +566,13 @@ Request: `{acks: [{id, result}]}`, where `result` is `delivered` or `unreachable
 | `member_joined` | A User joins | Group | `{group, member}` |
 | `placeholder_claimed` | A Claim | Group | `{group, member}` |
 | `group_renamed` | A Group rename | Group | `{group, old_name, new_name, renamed_by}` |
+| `category_renamed` | A Category rename | Group | `{group, category, old_name, new_name, renamed_by}` |
 | `chat_linked` | A link | Group | `{group, chat_title, linked_by}` |
 | `chat_unlinked` | An unlink | Group, sent to the chat before the link goes. If the bot was removed from the chat, each User Member privately. | `{group, chat_title, unlinked_by}`. `unlinked_by` is `null` when the bot was removed. |
 | `member_erased` | Erasure | Group | `{group, member, name_kept}`. Without `keep_name`, `member.name` is the new name, such as "Former member 1", and `data` never holds the old name. With `keep_name: true`, `member.name` is the name the User chose to keep, and `name_kept` is `true`. |
 | `inactivity_warning` | 18 months with no activity | That User | `{erasure_on}`, a date |
 
-`my_share` is the recipient's Share in cents, or `null` if they have none. Category changes, Account changes, and Placeholder Member changes write no Notification.
+`my_share` is the recipient's Share in cents, or `null` if they have none. Adding or deleting a Category, Account changes, and Placeholder Member changes write no Notification.
 
 ## Worked examples
 
