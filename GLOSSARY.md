@@ -28,6 +28,14 @@ _Avoid_: Private group, solo group, my group
 A User's place in one Group, or a Placeholder Member.
 _Avoid_: Participant, groupmate
 
+**Group owner**:
+The one User Member of a Group who may remove other Members and hand the role to someone else.
+_Avoid_: Admin, creator, organizer, owner (alone)
+
+**Former Member**:
+A Member who left a Group or was removed from it. They keep their Book but have no rights in the Group and can't be named on new Transactions.
+_Avoid_: Ex-member, inactive member
+
 **Placeholder Member**:
 A Member with no User behind it, added by name so the person can pay or have a Share before they join. It is the Members' own note about someone and has no rights.
 _Avoid_: Guest, ghost, dummy member
@@ -65,6 +73,10 @@ _Avoid_: Wallet, source, bank
 **Default Account**:
 The Account Kitty picks first when a User records a Transaction themselves. A User's first Account becomes it, and it is never Untracked money. A new User has none until they add an Account.
 _Avoid_: Main account, primary account
+
+**Closed Account**:
+An Account its owner no longer uses. It keeps its history and its name, but nothing new can be recorded on it until its owner reopens it.
+_Avoid_: Archived account, inactive account, deleted account
 
 **Untracked money**:
 The Account that holds money with no real Account yet: money someone else recorded on a User's or Placeholder Member's behalf, or money a User recorded before they added any Account. It stays there until the owner moves it to a real Account. Every User has one for all their Groups, and every Placeholder Member has its own.
@@ -107,6 +119,10 @@ _Avoid_: Participant, involved Member
 **Note**:
 Optional free text a User adds to a Transaction, such as "salary".
 _Avoid_: Comment, description, memo
+
+**Transaction date**:
+The calendar day a Transaction counts toward in statistics, set from when it happened, in the time zone of the person who recorded or last re-dated it. It doesn't change when that person later changes time zone.
+_Avoid_: Booking date, value date, created date
 
 **Ledger account**:
 Anything Postings add up to, such as a User's Account, a User's Category total, or what one Member owes another.
