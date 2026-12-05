@@ -4,7 +4,7 @@ Every endpoint and Notification type between a Channel and the backend. Decided 
 
 This file is the source for `contracts/channel-api.yaml`. Writing the OpenAPI file from it is the first task of milestone 1, before any code. If the two disagree, fix this file first.
 
-These tickets add their endpoints here later: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), and [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44).
+Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), and [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44).
 
 ## Conventions
 
@@ -54,7 +54,7 @@ A request that would go over a limit gets `409 limit_reached`, with `limit` set 
 
 - Groups, Members, and Accounts: at least one letter or digit, at most 64 characters.
 - Categories: at least one letter or digit, at most 32 characters.
-- These names are unique under the matching rule below, not as typed: Member names in one Group, Category names in one Group, and the Account names of one User.
+- These names are unique under the matching rule below, not as typed: Member names in one Group, Category names in one Group, and the Account names of one User, open and Closed Accounts alike. A deleted Account's name is free.
 - Group names are not unique. Two Groups of one User can have names that match. `POST /v1/memberships` then returns the warning `same_group_name`.
 
 ### Errors
@@ -156,6 +156,7 @@ Everything the sender can name, for the bot's resolver. One call per command.
 ```json
 {
   "user_id": "…",
+  "time_zone": "Europe/Berlin",
   "groups": [
     {
       "id": "…",
@@ -170,25 +171,34 @@ Everything the sender can name, for the bot's resolver. One call per command.
     }
   ],
   "accounts": [
-    { "id": "…", "name": "Bank", "is_default": true, "is_untracked": false },
-    { "id": "…", "name": "Untracked money", "is_default": false, "is_untracked": true }
+    { "id": "…", "name": "Bank", "is_default": true, "is_untracked": false, "is_closed": false },
+    { "id": "…", "name": "Untracked money", "is_default": false, "is_untracked": true, "is_closed": false }
   ]
 }
 ```
 
 - `members` lists current Members only. Former Members can't be named.
 - `username` is set only for a User Member who has one.
-- `accounts` has no balances. Balances come from `GET /v1/me/accounts`.
+- `accounts` has no balances. Balances come from `GET /v1/me/accounts`. Each Account has `is_closed`, so the resolver can answer a Closed Account with a problem that suggests `/account reopen`.
+- `time_zone` is the sender's IANA time zone. The bot uses it to turn `on:` into `happened_at` (ADR 0014).
+
+### `PUT /v1/me/time-zone`
+
+Sets the sender's time zone, from `/timezone`. Request: `{time_zone}`, an IANA name such as `Europe/Lisbon`. Response `204`. Only revisions written after the change use the new zone. The default for a new User is `Europe/Berlin`.
+
+Errors: `422 validation_failed` with `time_zone_unknown`.
 
 ### `GET /v1/me/export`
 
-Returns the export as one JSON document, which the bot sends as a file in the private chat. It holds `format_version`, the User, their Channel identities with usernames, their Accounts with balances, every Transaction they recorded or are a Party to with all revisions, their Group memberships with the other Members' names, their computed balances, and the accepted notice version.
+Returns the export as one JSON document, which the bot sends as a file in the private chat. It holds `format_version`, the User with their time zone, their Channel identities with usernames, their Accounts with balances and `closed_at`, every Transaction they recorded or are a Party to with all revisions, their Group memberships with the other Members' names, their computed balances, and the accepted notice version.
 
 ### `POST /v1/me/erasure`
 
 Runs Erasure at once. Request: `{keep_name}`, `false` by default. Response `204`. Open balances never block it. The bot does the export offer, the list of open balances from `GET /v1/me/balances`, and the confirm step first.
 
-Writes `member_erased` to each Group the User leaves behind.
+Writes `member_erased` to each Group the User leaves behind. If the User was the Group owner there, `new_owner` names the User Member who joined first after them.
+
+In a Group the User already left, their old Member becomes a former Placeholder Member named "Former member N", and their Postings there move to its Book (ADR 0015). Nobody can name it, claim it, or settle with it.
 
 Erasure removes the Channel identity, so a retry of this request gets `403 actor_not_registered`, not the stored `204`. The bot treats `actor_not_registered` on a retry of `POST /v1/me/erasure` as success and shows the done message.
 
@@ -242,7 +252,7 @@ Errors: `422 validation_failed` with `name_reserved` or `name_invalid`. `409 cha
 
 ### `GET /v1/groups/{group_id}`
 
-Returns `{id, name, is_personal, members: [{id, name, is_placeholder}], chat: {chat_id, title} | null}`. Only current Members may read it.
+Returns `{id, name, is_personal, owner_member_id, members: [{id, name, is_placeholder}], chat: {chat_id, title} | null}`. Only current Members may read it. `owner_member_id` is the Group owner, so `/group` can mark them. A Personal Group's owner is its User.
 
 ### `PATCH /v1/groups/{group_id}`
 
@@ -254,9 +264,23 @@ Errors: `409 personal_group_restricted`. `422 validation_failed` with `name_rese
 
 ### `GET /v1/groups/{group_id}/invite-code`
 
-Returns `{code}`, the Group's one reusable Invite code. A Channel shows it as `t.me/kitty_bot?start=<code>`. Any current Member.
+Returns `{code}`, the Group's one reusable Invite code. A Channel shows it as `t.me/kitty_bot?start=<code>`. Any current Member. The code never expires.
 
 Errors: `409 personal_group_restricted`.
+
+### `POST /v1/groups/{group_id}/invite-code`
+
+Rotates the Invite code, from `/group invite new`. Returns `{code}`, the new code. The old code stops working at once, and a join with it gets `404 invite_code_unknown`. Any current Member. Writes no Notification.
+
+Errors: `409 personal_group_restricted`.
+
+### `PUT /v1/groups/{group_id}/owner`
+
+Hands the Group owner role to another Member, from `/group owner`. Request: `{member_id}`. Group owner only. Response `200` with the Group.
+
+Writes `owner_changed`.
+
+Errors: `403 not_permitted`. `409 not_a_user_member` when `member_id` is a Placeholder Member.
 
 ### `POST /v1/groups/{group_id}/chat-link-codes`
 
@@ -276,11 +300,25 @@ Joins a Group with an Invite code, either the Group's code or a single-use Claim
 
 With a Claim code, the sender takes over that Placeholder Member and its name.
 
+A Former Member who joins with the Group's Invite code gets their old Member back. Their name is checked again with the steps above, and changes only if another Member now has it.
+
 Response `201`: `{group: {id, name}, member: {id, name}, claimed: true|false, warnings: [...]}`. A warning is `same_group_name` when the sender now has two Groups whose names match.
 
 Writes `member_joined`, or `placeholder_claimed` for a Claim.
 
-Errors: `404 invite_code_unknown`. `409 invite_code_used`, `already_member`, `limit_reached`.
+Errors: `404 invite_code_unknown`, also for a rotated Invite code or a cancelled Claim code. `409 invite_code_used`, `invite_code_expired` (a Claim code older than 7 days), `already_member`, `limit_reached`.
+
+### `DELETE /v1/memberships/{group_id}`
+
+The sender leaves the Group, from `/group leave`. Response `204`. The sender becomes a Former Member: they keep their Book, and nothing recorded later touches it.
+
+- Leaving doesn't rotate the Invite code.
+- If the sender is the Group owner, the role passes to the remaining User Member who joined first.
+- If the sender is the last User, the Group ends. Kitty deletes its Placeholder Members and their Books, cancels the Invite code and any Claim codes, and removes the chat link. Nobody can see or join the Group after that.
+
+Writes `member_left`, or `chat_unlinked` with `reason: last_member_left` when the Group ends and has a chat.
+
+Errors: `409 open_balances`, which carries the sender's nonzero balance lines in this Group in the shape of `GET /v1/me/balances`. `409 personal_group_restricted`.
 
 ### `POST /v1/groups/{group_id}/members`
 
@@ -296,13 +334,20 @@ Errors: `403 not_permitted`. `409 name_taken`. `422 validation_failed` with `nam
 
 ### `DELETE /v1/groups/{group_id}/members/{member_id}`
 
-Removes a Placeholder Member. Any current Member. Response `204`. Removing a User Member is for [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42).
+Removes a Member. Two cases:
 
-Errors: `409 member_has_postings`, `not_a_placeholder`.
+- **A Placeholder Member**: any current Member, while it has no Postings. Response `204`. Cancels any open Claim code for it.
+- **A User Member**: the Group owner only. Their place in this Group goes to a new Placeholder Member with the same name. All their Postings in this Group move to its Book, and their payments move to its Untracked money (ADR 0015). It works whatever the balances are, and it rotates the Invite code. Response `200`: `{placeholder: {id, name}}`.
+
+Writes `member_removed` for a User Member.
+
+Errors: `403 not_permitted`. `409 member_has_postings` (a Placeholder Member only), `cannot_remove_self`, which points to leaving.
 
 ### `POST /v1/groups/{group_id}/members/{member_id}/claim-codes`
 
-Issues a single-use Invite code tied to a Placeholder Member. Request: none. Any current Member. Response `201`: `{code}`. The bot always sends it to the sender's private chat.
+Issues a single-use Invite code tied to a Placeholder Member. Request: none. Any current Member. Response `201`: `{code, expires_at}`. The bot always sends it to the sender's private chat.
+
+The code stops working after 7 days. A newer Claim code for the same Placeholder Member cancels the older one, and removing or claiming the Placeholder Member cancels any open code.
 
 Errors: `409 not_a_placeholder`.
 
@@ -342,13 +387,15 @@ Only the owner sees or changes an Account.
 
 ### `GET /v1/me/accounts`
 
-Returns `[{id, name, balance, opening_balance, is_default, is_untracked}]`. Untracked money is in the list with its balance.
+Returns `[{id, name, balance, opening_balance, is_default, is_untracked, closed_at}]`. Untracked money is in the list with its balance. `closed_at` is `null` while the Account is open.
+
+Without parameters, it returns open Accounts only. `?include_closed=true` returns all Accounts. For `/account` and Account balances, the bot asks with `include_closed=true`. It shows a Closed Account whose balance is not zero, marked closed, and names the Closed Accounts at zero on one "Closed:" line in `/account`.
 
 ### `POST /v1/me/accounts`
 
 Request: `{name, opening_balance}`. `opening_balance` defaults to 0 and may be below zero. Response `201` with the Account. The User's first Account becomes their Default Account, so `is_default` is `true`.
 
-Errors: `409 name_taken`, `limit_reached`. `422 validation_failed` with `name_reserved` ("untracked") or `name_invalid`.
+Errors: `409 name_taken`, also when a Closed Account has the name. `409 limit_reached`. `422 validation_failed` with `name_reserved` ("untracked") or `name_invalid`.
 
 ### `PATCH /v1/me/accounts/{account_id}`
 
@@ -358,9 +405,19 @@ Errors: `409 name_taken`, `untracked_money_restricted`. `422 validation_failed` 
 
 ### `DELETE /v1/me/accounts/{account_id}`
 
-Response `204`. Allowed only while the only Posting is the opening balance.
+Response `204`. Allowed only while the only Postings are the opening balance. A deleted Account is hidden for good, and its name is free. An Account with Transactions is closed instead.
 
 Errors: `409 account_has_postings`, `default_account`, `untracked_money_restricted`.
+
+### `POST /v1/me/accounts/{account_id}/close`
+
+Closes an Account, from `/account close`. Response `200` with the Account. Closing records no Transaction. If the Account is already closed, the call changes nothing and still returns `200`.
+
+Errors: `409 account_not_empty` when the Account balance is not zero, `default_account`, `untracked_money_restricted`.
+
+### `POST /v1/me/accounts/{account_id}/reopen`
+
+Reopens a Closed Account exactly as it was, from `/account reopen`. Response `200` with the Account. If the Account is already open, the call changes nothing and still returns `200`.
 
 ### `PUT /v1/me/default-account`
 
@@ -374,7 +431,7 @@ One collection for all five kinds. Renames have no revisions, but every Transact
 
 ### Request bodies
 
-Every kind has `amount`, `note` (optional, up to 200 characters), and `happened_at` (optional, defaults to now).
+Every kind has `amount`, `note` (optional, up to 200 characters), and `happened_at` (optional). The bot always sends `happened_at`: the Telegram message's send time, or the time from `on:`. "Defaults to now" is only a fallback for other Channels.
 
 | `kind` | Fields |
 |---|---|
@@ -387,6 +444,17 @@ Every kind has `amount`, `note` (optional, up to 200 characters), and `happened_
 - `merchant` is optional free text, stored as typed.
 - `origin_chat_id` is optional: the chat the command came from. The backend uses it only to decide `transaction_recorded`.
 - The bot always sends `balance` for a Settlement. It picks it from the balances, as `docs/telegram-recording.md` says.
+- `account_id`, `from_account_id`, and `to_account_id` can't name a Closed Account.
+
+### `happened_at` and `happened_on`
+
+Decided in [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), ADR 0014.
+
+- Each revision stores `happened_at`, the moment in UTC, and `happened_on`, its date. The backend computes `happened_on` once, from the time zone of the User who sends the revision, and never again. A later change of zone moves nothing.
+- Statistics, receipts, Notifications, and the export use `happened_on`. Ordering, the opening check in ADR 0012, and the future check use `happened_at`.
+- A `happened_at` more than 5 minutes after the backend's clock is refused with `happened_at_in_future`. The 5 minutes allow for clock difference between Telegram and the VPS. Any past date is allowed.
+- A `PUT` without `happened_at` keeps both values. A `PUT` with it computes `happened_on` again, in the zone of the User who sends the edit.
+- An opening balance gets `happened_on` from the owner's zone when the Account is made.
 
 `split` is one of:
 
@@ -405,7 +473,7 @@ Every kind has `amount`, `note` (optional, up to 200 characters), and `happened_
 `account_id` is always the sender's own side. Only the owner picks their Account.
 
 - **Record**: when `account_id` is missing, the sender's side uses their Default Account, or Untracked money if they have none. Income with no Account is an error. Another Member's side always goes to that Member's Untracked money.
-- **Edit**: when `account_id` is missing and the person on that side is unchanged, their Account stays. When the person changed, the new side follows the record rule.
+- **Edit**: when `account_id` is missing and the person on that side is unchanged, their Account stays, even if it is now a Closed Account. When the person changed, the new side follows the record rule.
 - `account_id` must be the sender's own Account and not Untracked money.
 
 ### Response
@@ -421,6 +489,7 @@ Every kind has `amount`, `note` (optional, up to 200 characters), and `happened_
   "recorded_by": { "id": "…", "name": "Ana" },
   "recorded_at": "2026-11-21T09:14:03Z",
   "happened_at": "2026-11-21T09:14:03Z",
+  "happened_on": "2026-11-21",
   "amount": 3690,
   "category": { "id": "…", "name": "Groceries" },
   "payer": { "id": "…", "name": "Ana" },
@@ -432,14 +501,15 @@ Every kind has `amount`, `note` (optional, up to 200 characters), and `happened_
     { "member": { "id": "…", "name": "Ben" }, "amount": 1230 },
     { "member": { "id": "…", "name": "Cara" }, "amount": 1230 }
   ],
-  "my_account": { "id": "…", "name": "Cash", "is_untracked": false },
+  "my_account": { "id": "…", "name": "Cash", "is_untracked": false, "is_closed": false },
   "can_change": true,
   "deleted_at": null
 }
 ```
 
 - `split` is the form that was sent, so the Edit button can write the command again. `shares` holds the computed cents.
-- `my_account` is the sender's own side, or `null` if they have none. Other Members' Accounts never appear.
+- `my_account` is the sender's own side, or `null` if they have none. Other Members' Accounts never appear. `is_closed` lets the bot write "Cash (closed)".
+- `happened_on` is the Transaction date. Receipts show it as `20 Nov 2026`, with no time.
 - A Loan has `lender` and `borrower`. A Settlement has `payer`, `payee`, and `balance`. A Transfer has `from_account` and `to_account`. An Income has `account`. Transfers and Income have no `group`.
 - `recorded_by` is the Member who recorded revision 1. A Transfer or an Income has no Group, so it has no Member, and `recorded_by` is `null`. Only the owner may record one, so the owner is always the recorder.
 - `can_change` tells the bot whether the sender may edit or delete it.
@@ -465,6 +535,9 @@ Errors: `404 not_found`: a `group_id`, `category_id`, or `account_id` the sender
 | `same_member` | A Loan or Settlement names one Member on both sides. |
 | `no_account` | Income, and the sender has no Account yet. |
 | `note_too_long` | The Note is over 200 characters. |
+| `happened_at_in_future` | `happened_at` is more than 5 minutes after now. |
+
+Also `409 account_closed` when `account_id`, `from_account_id`, or `to_account_id` names a Closed Account.
 
 ### `GET /v1/transactions/{id}`
 
@@ -483,7 +556,9 @@ Replaces the whole Transaction as a new revision. Needs `If-Match`. The body is 
 
 Writes `transaction_edited`, and `untracked_money_added` for a new person whose side went to Untracked money.
 
-Errors: `403 not_permitted`. `409 transaction_deleted`. `412 revision_conflict`. `428 if_match_required`. `422 validation_failed` with the codes above, plus `kind_changed`.
+Errors: `403 not_permitted`. `409 transaction_deleted`, `account_closed`, `former_member_affected`. `412 revision_conflict`. `428 if_match_required`. `422 validation_failed` with the codes above, plus `kind_changed`.
+
+`former_member_affected` means the edit would change a Former Member's Postings. An edit may change the Category, Merchant, Note, date, and Shares between current Members, as long as every Former Member's Postings stay exactly the same.
 
 ### `DELETE /v1/transactions/{id}`
 
@@ -491,7 +566,7 @@ Deletes it. Needs `If-Match`. Response `204`.
 
 Writes `transaction_deleted`.
 
-Errors: `403 not_permitted`. `409 transaction_deleted`. `412 revision_conflict`. `428 if_match_required`.
+Errors: `403 not_permitted`. `409 transaction_deleted`, `former_member_affected`. `412 revision_conflict`. `428 if_match_required`.
 
 There is no list of Transactions in the MVP. The export holds all of them.
 
@@ -499,11 +574,11 @@ There is no list of Transactions in the MVP. The export holds all of them.
 
 Read-only, one endpoint per statistic and view. A Group endpoint is for current Members only. Anyone else gets `404 not_found`, under the later rule in [Who may record, edit, or delete a Transaction](https://github.com/potluck-labs/kitty/issues/22).
 
-`from` and `to` are required on every endpoint that lists them, and a missing one gets `400 invalid_request`. The bot computes them, such as the first day of this month and the first day of the next. `from` is inclusive and `to` is exclusive, both as dates. Where a date starts is decided in [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43). `to` before or equal to `from` gets `422 validation_failed` with `period_invalid`.
+`from` and `to` are required on every endpoint that lists them, and a missing one gets `400 invalid_request`. The bot computes them, such as the first day of this month and the first day of the next. `from` is inclusive and `to` is exclusive, both as dates, compared against each Transaction's `happened_on` (ADR 0014). A month is `from` = the 1st and `to` = the 1st of the next month. The bot's current month is today's month in the time zone of whoever sent `/stats`. `to` before or equal to `from` gets `422 validation_failed` with `period_invalid`.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /v1/me/accounts` | Account balances, as in Accounts. |
+| `GET /v1/me/accounts` | Account balances, as in Accounts. The bot leaves out Closed Accounts at zero and marks the others closed. |
 | `GET /v1/groups/{group_id}/balances` | `{lines: [{kind, debtor, creditor, amount}]}` for every pair in the Group. |
 | `GET /v1/me/balances` | `{lines: [{kind, debtor, creditor, amount, group}]}`, the sender's lines with each Member. |
 | `GET /v1/groups/{group_id}/category-totals?from=&to=` | `{from, to, total, rows: [{category, amount}]}` |
@@ -546,7 +621,7 @@ Request: `{acks: [{id, result}]}`, where `result` is `delivered` or `unreachable
 
 ### Who gets them
 
-- A Placeholder Member or a former Member never gets a Notification.
+- A Placeholder Member or a Former Member never gets a Notification. The one exception is `member_removed`, which also goes to the removed User at the moment of removal.
 - The actor never gets a Notification about their own action.
 - **Group** below means: one Notification to the Group's linked chat. If the Group has no chat, one Notification to each User Member in their private chat instead.
 - On one Transaction change, a User gets at most one Notification. `untracked_money_added` replaces `transaction_recorded` or `transaction_edited` for that User.
@@ -568,11 +643,16 @@ Request: `{acks: [{id, result}]}`, where `result` is `delivered` or `unreachable
 | `group_renamed` | A Group rename | Group | `{group, old_name, new_name, renamed_by}` |
 | `category_renamed` | A Category rename | Group | `{group, category, old_name, new_name, renamed_by}` |
 | `chat_linked` | A link | Group | `{group, chat_title, linked_by}` |
-| `chat_unlinked` | An unlink | Group, sent to the chat before the link goes. If the bot was removed from the chat, each User Member privately. | `{group, chat_title, unlinked_by}`. `unlinked_by` is `null` when the bot was removed. |
-| `member_erased` | Erasure | Group | `{group, member, name_kept}`. Without `keep_name`, `member.name` is the new name, such as "Former member 1", and `data` never holds the old name. With `keep_name: true`, `member.name` is the name the User chose to keep, and `name_kept` is `true`. |
+| `chat_unlinked` | An unlink, or the end of a Group | Group, sent to the chat before the link goes. If the bot was removed from the chat, each User Member privately. | `{group, chat_title, unlinked_by, reason}`. `unlinked_by` is `null` when the bot was removed. `reason` is `last_member_left` when the last User left and the Group ended, and `null` otherwise. |
+| `member_erased` | Erasure | Group | `{group, member, name_kept, new_owner}`. Without `keep_name`, `member.name` is the new name, such as "Former member 1", and `data` never holds the old name. With `keep_name: true`, `member.name` is the name the User chose to keep, and `name_kept` is `true`. `new_owner` is the new Group owner if the erased User was Group owner, and `null` otherwise. |
+| `member_left` | A User leaves | Group | `{group, member, new_owner}`. `new_owner` is the new Group owner if the leaver was Group owner, and `null` otherwise. |
+| `member_removed` | The Group owner removes a User Member | Group, and the removed User | `{group, member, placeholder, removed_by}` |
+| `owner_changed` | The Group owner hands the role on | Group | `{group, old_owner, new_owner}` |
 | `inactivity_warning` | 18 months with no activity | That User | `{erasure_on}`, a date |
 
-`my_share` is the recipient's Share in cents, or `null` if they have none. Adding or deleting a Category, Account changes, and Placeholder Member changes write no Notification.
+`my_share` is the recipient's Share in cents, or `null` if they have none. Adding or deleting a Category, Account changes (closing and reopening too), and Placeholder Member changes write no Notification. Neither does rotating the Invite code or a Claim code expiring.
+
+When the Group owner leaves or is erased, the new Group owner rides inside `member_left` or `member_erased`, so each change still writes one Notification.
 
 ## Worked examples
 
@@ -617,6 +697,18 @@ Ana, Ben, and Cara are Users in Flat 3B, which is linked to its Telegram chat. A
 4. The bot calls `GET /v1/groups/<id>/invite-code` and posts the Join button.
 5. Ben Novak taps it. The bot sends `POST /v1/memberships` with `first_name: "Ben"` and `last_initial: "N"`. The Group already has a Member named Ben, so he becomes "Ben N.".
 6. The backend writes `member_joined` to the Group, which goes to the chat.
+
+**Leaving a Group with an open balance**
+
+1. Cara sends `/group leave` in the Flat 3B chat and taps the confirm button. The bot sends `DELETE /v1/memberships/<Flat 3B>`.
+2. The backend returns `409 open_balances` with the line `{kind: shared, debtor: Cara, creditor: Ben, amount: 1200}`. The bot lists it and points to `/settle`.
+3. Cara records the Settlement and leaves. The backend returns `204` and writes `member_left` with `new_owner: null`, because Ana is the Group owner.
+
+**Recording with a date**
+
+1. Ana's `time_zone` in the directory is `Europe/Berlin`. She sends `/expense 12 groceries on:18.11 18:30`.
+2. The bot sends `happened_at: 2026-11-18T17:30:00Z`, which is 18:30 in Berlin.
+3. The backend stores `happened_on: 2026-11-18` from Ana's zone and returns it. The receipt shows 18 Nov 2026.
 
 **Delivering Notifications**
 
