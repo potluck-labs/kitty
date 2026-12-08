@@ -135,7 +135,7 @@ Needs the API key but no `Kitty-Actor`. Returns `{version, markdown}`, the curre
 
 ### `POST /v1/users`
 
-Signs up the `Kitty-Actor`. Request: `{notice_version}`. Creates the User, the Channel identity with its username, the Personal Group with its 11 default Categories, and Untracked money. It creates no other Account, so the new User has no Default Account until they add one. Until then, their own side of a Transaction goes to Untracked money.
+Signs up the `Kitty-Actor`. Request: `{notice_version, first_name}`, where `first_name` is the sender's Telegram first name. Creates the User, the Channel identity with its username, the Personal Group with its 11 default Categories, and Untracked money. The User's Member in the Personal Group is named from `first_name` with steps 1 and 2 of `POST /v1/memberships`, and the backend doesn't keep `first_name` itself. The Personal Group has no other Member, so the name never needs a suffix. It creates no other Account, so the new User has no Default Account until they add one. Until then, their own side of a Transaction goes to Untracked money.
 
 Response `201`: `{user_id, personal_group: {id, name}}`.
 

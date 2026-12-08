@@ -313,6 +313,7 @@ Decided in [Closing an Account that has Transactions](https://github.com/potluck
 
 - A name belongs to the Member, so one User can be "Ben" in one Group and "Dad" in another.
 - A User who joins is named after their Telegram first name. Later changes in Telegram don't change it.
+- At sign-up, a User's Member in their Personal Group is named after their Telegram first name in the same way.
 - Names are unique among a Group's current Members. If the first name is taken, Kitty adds the first letter of the last name, as in "Ben N.". If that is taken too, or there is no last name, Kitty adds a number, as in "Ben 2". The bot tells the new Member how to rename.
 - `me` and names starting with `@` are reserved.
 - Only a User renames their own Member. Any Member renames a Placeholder Member (ADR 0011).
