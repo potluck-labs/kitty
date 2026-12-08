@@ -14,7 +14,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone. The exception is tickets made from a spec: see **Specs and tickets across repos** below.
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 
@@ -33,6 +33,28 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue.
+
+## Specs and tickets across repos
+
+Specs live in `kitty`. Each ticket lives in the repo that builds it, as [Milestone roadmap and work split](https://github.com/potluck-labs/kitty/issues/50) decided. So `/to-tickets` does not file into this repo by default.
+
+- **The spec** from `/to-spec` is one issue in `potluck-labs/kitty`, labelled `ready-for-agent`.
+- **Each ticket** from `/to-tickets` goes in the repo whose files it changes, with `gh issue create -R potluck-labs/<repo> --label ready-for-agent ...`:
+  - `kitty-backend`
+  - `kitty-telegram-bot`
+  - `kitty-ops`, for server setup both services share
+  - `kitty`, for changes to shared docs, such as writing `contracts/channel-api.yaml`. Copying the change into the service repos then follows `docs/agents/shared-docs.md`.
+- **One repo per ticket.** A slice that crosses the bot and the backend becomes one ticket in each repo, and the bot ticket is blocked by the backend ticket, because the backend deploys first (ADR 0005). Each ticket is still a vertical slice inside its own repo.
+- **Each ticket carries the full requirement.** Agents in a service repo never read `kitty` (ADR 0002). Copy into "What to build" and the acceptance criteria every endpoint, field, message, and rule the ticket needs. Never write "see the spec". The link to the spec is for tracing only.
+- **Tickets in the service repos and `kitty-ops` are public.** `kitty` is private. Never put secrets, server addresses, or personal data in a ticket.
+- **Make each ticket a sub-issue of the spec.** This works across repos, including a public ticket under the private spec.
+
+Cross-repo links need a full issue URL or a database id. `gh` 2.102 rejects `owner/repo#n` with "invalid issue format".
+
+- **Blocking**: `gh issue edit <n> -R potluck-labs/kitty-telegram-bot --add-blocked-by https://github.com/potluck-labs/kitty-backend/issues/<m>`
+- **Sub-issue**: `gh api --method POST repos/potluck-labs/kitty/issues/<spec>/sub_issues -F sub_issue_id=<ticket-db-id>`, where `<ticket-db-id>` comes from `gh api repos/potluck-labs/<repo>/issues/<n> --jq .id`.
+
+**Count open blockers** works across repos too, but the count can take a few seconds to change after a link is added or a blocker closes.
 
 ## When a skill says "fetch the relevant ticket"
 
