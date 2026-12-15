@@ -14,8 +14,8 @@ Update this table in the same PR when a repo gains or loses a shared doc.
 
 | Repo | ADRs | Glossary | Contracts |
 |---|---|---|---|
-| `kitty-backend` | All except 0008 | Whole file | `channel-api.yaml` once milestone 1 writes it |
-| `kitty-telegram-bot` | 0001, 0002, 0003, 0005, 0006, 0008, 0010, 0014 | Whole file | `channel-api.yaml` once milestone 1 writes it |
+| `kitty-backend` | All except 0008 | Whole file | `channel-api.yaml` |
+| `kitty-telegram-bot` | 0001, 0002, 0003, 0005, 0006, 0008, 0010, 0014 | Whole file | `channel-api.yaml` |
 | `kitty-ops` | 0002, 0006, 0010 | None | None |
 
 ## Changing a shared doc
@@ -25,6 +25,7 @@ Update this table in the same PR when a repo gains or loses a shared doc.
 3. The other person reviews, and the PR merges to `main`.
 4. Right after the merge, open one ticket in each ticked repo, and link each ticket in the `kitty` PR. The ticket:
    - names the `kitty` merge commit, for tracing only,
+   - names the new `info.version` when it copies `contracts/channel-api.yaml`,
    - lists each file to add, replace, or delete,
    - carries the full new text of each file, so the service repo needs nothing from `kitty`,
    - says what code must change too, if any. A contract change follows expand and contract, and the backend deploys first (ADR 0005).
