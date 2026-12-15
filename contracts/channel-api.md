@@ -131,13 +131,13 @@ A Telegram @username matches without the `@` and ignoring case. A Member with a 
 
 ### `GET /health`
 
-No API key, no `/v1`. Returns `200` when the backend can reach its database, and `503` otherwise, both with an empty body. Healthchecks.io and the deploy step use it, and look only at the status.
+No API key, no `/v1`. Returns `200` when the backend can reach its database, and `503` otherwise, both with an empty body. Healthchecks.io and the deploy step use it, and look only at the status. This `503` is the one error that is not Problem Details.
 
 ## Sign-up and the privacy notice
 
 ### `GET /v1/privacy-notice`
 
-Needs the API key but no `Kitty-Actor`. Returns `{version, markdown}`, the current notice. The text has one source in `kitty` and ships with the backend.
+Needs the API key but no `Kitty-Actor`. Returns `{version, markdown}`, the current notice. A notice version is an integer from 1. The text has one source in `kitty` and ships with the backend.
 
 ### `POST /v1/users`
 
@@ -324,7 +324,7 @@ The sender leaves the Group, from `/group leave`. Response `204`. The sender bec
 
 Writes `member_left`, or `chat_unlinked` with `reason: last_member_left` when the Group ends and has a chat.
 
-Errors: `409 open_balances`, which carries the sender's nonzero balance lines in this Group in the shape of `GET /v1/me/balances`. `409 personal_group_restricted`.
+Errors: `409 open_balances`, which carries the sender's nonzero balance lines in this Group in `lines`, in the shape of `GET /v1/me/balances`. `409 personal_group_restricted`.
 
 ### `POST /v1/groups/{group_id}/members`
 
@@ -393,7 +393,7 @@ Only the owner sees or changes an Account.
 
 ### `GET /v1/me/accounts`
 
-Returns `[{id, name, balance, opening_balance, is_default, is_untracked, closed_at}]`. Untracked money is in the list with its balance. `closed_at` is `null` while the Account is open.
+Returns `[{id, name, balance, opening_balance, is_default, is_untracked, closed_at}]`. Untracked money is in the list with its balance. Its `opening_balance` is `null`, because it has none. `closed_at` is `null` while the Account is open.
 
 Without parameters, it returns open Accounts only. `?include_closed=true` returns all Accounts. For `/account` and Account balances, the bot asks with `include_closed=true`. It shows a Closed Account whose balance is not zero, marked closed, and names the Closed Accounts at zero on one "Closed:" line in `/account`.
 
@@ -599,7 +599,7 @@ Read-only, one endpoint per statistic and view. A Group endpoint is for current 
 
 ### `GET /v1/notifications?limit=50`
 
-A Channel call. Leases up to `limit` Notifications (1 to 50) for 5 minutes and returns them. A Notification whose lease runs out comes back in a later pull.
+A Channel call. Leases up to `limit` Notifications (1 to 50, 50 when left out) for 5 minutes and returns them as a JSON array, each in the shape below. A Notification whose lease runs out comes back in a later pull.
 
 Telegram lets a bot send about 20 messages each minute to one group chat, so 50 Notifications to one chat take about 2.5 minutes. When Telegram slows the bot down more, the bot renews the lease before it runs out.
 

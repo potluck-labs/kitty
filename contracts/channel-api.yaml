@@ -163,7 +163,7 @@ paths:
       operationId: getHealth
       summary: Check that the backend can reach its database
       description: |
-        No API key, no `/v1`. Healthchecks.io and the deploy step use it, and look only at the status. The bot reads `Kitty-API-Version` from it at startup.
+        No API key, no `/v1`. Healthchecks.io and the deploy step use it, and look only at the status. The bot reads `Kitty-API-Version` from it at startup. Its `503` is the one error that is not Problem Details.
       security: []
       responses:
         '200':
@@ -372,7 +372,7 @@ paths:
 
         Writes `member_erased` to each Group the User leaves behind. If the User was the Group owner there, `new_owner` names the User Member who joined first after them.
 
-        In a Group the User already left, their old Member becomes a former Placeholder Member named "Former member N", and their Postings there move to its Book (ADR 0015). Nobody can name it, claim it, or settle with it.
+        In a Group the User already left, their old Member becomes a former Placeholder Member named "Former member N", and their Postings there move to its Book. Nobody can name it, claim it, or settle with it.
 
         Erasure removes the Channel identity, so a retry of this request gets `403 actor_not_registered`, not the stored `204`. The bot treats `actor_not_registered` on a retry of `POST /v1/me/erasure` as success and shows the done message.
       parameters:
@@ -380,7 +380,8 @@ paths:
         - $ref: '#/components/parameters/KittyActorUsername'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
-        required: true
+        required: false
+        description: Optional. Without a body, `keep_name` is `false`.
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ErasureRequest'}
@@ -909,12 +910,15 @@ paths:
             schema: {$ref: '#/components/schemas/NameRequest'}
       responses:
         '201':
-          description: The new Placeholder Member, with `is_placeholder` set to `true`.
+          description: The new Placeholder Member.
           headers:
             Kitty-API-Version: {$ref: '#/components/headers/KittyApiVersion'}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/GroupMember'}
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/GroupMember'
+                  - properties: {is_placeholder: {const: true}}
         '400': {$ref: '#/components/responses/InvalidRequest'}
         '401': {$ref: '#/components/responses/InvalidApiKey'}
         '403': {$ref: '#/components/responses/ActorForbidden'}
@@ -1003,7 +1007,7 @@ paths:
         Two cases:
 
         - **A Placeholder Member**: any current Member, while it has no Postings. Response `204`. Cancels any open Claim code for it.
-        - **A User Member**: the Group owner only. Their place in this Group goes to a new Placeholder Member with the same name. All their Postings in this Group move to its Book, and their payments move to its Untracked money (ADR 0015). It works whatever the balances are, and it rotates the Invite code. Response `200`.
+        - **A User Member**: the Group owner only. Their place in this Group goes to a new Placeholder Member with the same name. All their Postings in this Group move to its Book, and their payments move to its Untracked money. It works whatever the balances are, and it rotates the Invite code. Response `200`.
 
         Writes `member_removed` for a User Member.
       parameters:
