@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
 jobs:
   secret-scan:
     name: Secret scan
@@ -34,9 +38,6 @@ jobs:
           "$RUNNER_TEMP/gitleaks" version
 
       - name: Scan the PR's commits
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           "$RUNNER_TEMP/gitleaks" git --redact --verbose --exit-code 1 \
             --log-opts="${BASE_SHA}..${HEAD_SHA}" .
@@ -59,7 +60,4 @@ jobs:
       - run: npm ci
 
       - name: Lint the PR's commit messages
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: npx commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
