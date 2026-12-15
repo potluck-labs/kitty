@@ -2,13 +2,19 @@
 
 Every endpoint and Notification type between a Channel and the backend. Decided in [Endpoints and Notification types in the Channel API](https://github.com/potluck-labs/kitty/issues/23). The mechanism and conventions are ADR 0005, from [The contract between Channels and the backend](https://github.com/potluck-labs/kitty/issues/11).
 
-This file is the source for `contracts/channel-api.yaml`. Writing the OpenAPI file from it is the first task of milestone 1, before any code. If the two disagree, fix this file first.
+This file is the source for `contracts/channel-api.yaml`, the OpenAPI file both services build against. If the two disagree, fix this file first, then the YAML.
 
 Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), and [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44).
 
 ## Conventions
 
 From ADR 0005, repeated here so this file reads on its own.
+
+### Versions
+
+`info.version` in `contracts/channel-api.yaml` is a semantic version, starting at 1.0.0. Every change to the YAML in `kitty` bumps it. Each ticket that copies the YAML into a service names the version to copy.
+
+The backend sends a `Kitty-API-Version` response header on every response, including `GET /health` and every error. Its value is the `info.version` of the backend's YAML copy, such as `Kitty-API-Version: 1.0.0`, so a Channel can see which contract the running backend serves.
 
 ### Headers
 
@@ -30,7 +36,7 @@ A **Channel call** is a request that the Channel makes for itself, not for a Use
 
 ### Values
 
-- Ids are UUIDv7 strings. A Channel id, such as a Telegram chat id, is never a Kitty id.
+- Ids are UUIDv7 strings. A Channel id, such as a Telegram chat id, is never a Kitty id. It is always a string, such as `"-1001234567890"`.
 - Amounts are integer cents in EUR. €36.90 is `3690`.
 - Timestamps are RFC 3339 in UTC. Dates are `YYYY-MM-DD`.
 - JSON fields use `snake_case`.
@@ -41,12 +47,12 @@ A **Channel call** is a request that the Channel makes for itself, not for a Use
 
 Every list in the MVP has a maximum, so it returns all items in one response:
 
-| Limit | Maximum | Refused by |
-|---|---|---|
-| Members in a Group, Placeholder Members included | 50 | `POST /v1/memberships`, `POST /v1/groups/{group_id}/members` |
-| Categories in a Group | 50 | `POST /v1/groups/{group_id}/categories` |
-| Accounts of a User, Untracked money not included | 20 | `POST /v1/me/accounts` |
-| Groups of a User, the Personal Group included | 50 | `POST /v1/groups`, `POST /v1/memberships` |
+| Limit | `limit` | Maximum | Refused by |
+|---|---|---|---|
+| Members in a Group, Placeholder Members included | `group_members` | 50 | `POST /v1/memberships`, `POST /v1/groups/{group_id}/members` |
+| Categories in a Group | `group_categories` | 50 | `POST /v1/groups/{group_id}/categories` |
+| Accounts of a User, Untracked money not included | `user_accounts` | 20 | `POST /v1/me/accounts` |
+| Groups of a User, the Personal Group included | `user_groups` | 50 | `POST /v1/groups`, `POST /v1/memberships` |
 
 A request that would go over a limit gets `409 limit_reached`, with `limit` set to the name of the limit. Cursor pagination is added only to a list that can grow without limit, such as a later list of Transactions. Notifications use `limit` and a lease.
 
@@ -63,7 +69,7 @@ Every error is RFC 9457 Problem Details with a stable `code`.
 
 | Status | `code` | Meaning |
 |---|---|---|
-| 400 | `invalid_request` | The body or parameters don't match the schema. A bug in the Channel. |
+| 400 | `invalid_request` | The body, parameters, or headers don't match the schema. A bug in the Channel. |
 | 401 | `invalid_api_key` | The API key is missing or wrong. |
 | 403 | `actor_not_registered` | No User has this Channel identity. The bot shows the privacy notice. |
 | 403 | `notice_not_accepted` | The User hasn't accepted the current notice. Carries `current_version`. Every endpoint returns it except reading and accepting the notice, the export, Erasure, and Channel calls. A User who refuses new terms can still take their data and leave. |
@@ -125,7 +131,7 @@ A Telegram @username matches without the `@` and ignoring case. A Member with a 
 
 ### `GET /health`
 
-No API key, no `/v1`. Returns `200` with an empty body when the backend can reach its database, and `503` otherwise. Healthchecks.io and the deploy step use it.
+No API key, no `/v1`. Returns `200` when the backend can reach its database, and `503` otherwise, both with an empty body. Healthchecks.io and the deploy step use it, and look only at the status.
 
 ## Sign-up and the privacy notice
 
@@ -246,7 +252,7 @@ Makes a Group with the sender as its only Member and the 11 default Categories. 
 - `{name}`, from `/group new`.
 - `{chat: {chat_id, title}}`, from `/start@kitty_bot` in a chat with no link. The backend names the Group after the title, or "Group chat" if the title is "Personal" or has no letter or digit. It links the chat in the same step.
 
-Response `201`: the Group as in `GET /v1/groups/{id}`, plus `name_from_fallback: true|false`.
+Response `201`: the Group as in `GET /v1/groups/{group_id}`, plus `name_from_fallback: true|false`.
 
 Errors: `422 validation_failed` with `name_reserved` or `name_invalid`. `409 chat_already_linked`, `limit_reached`.
 
@@ -539,7 +545,7 @@ Errors: `404 not_found`: a `group_id`, `category_id`, or `account_id` the sender
 
 Also `409 account_closed` when `account_id`, `from_account_id`, or `to_account_id` names a Closed Account.
 
-### `GET /v1/transactions/{id}`
+### `GET /v1/transactions/{transaction_id}`
 
 Returns the current revision, including one that was deleted, with `deleted_at` set.
 
@@ -550,7 +556,7 @@ Who may read it:
 
 Anyone else gets `404 not_found`, and a former Member too. The same rule decides who may see it in `PUT` and `DELETE`: a User who may not read it gets `404`, and a User who may read it but not change it gets `403 not_permitted`.
 
-### `PUT /v1/transactions/{id}`
+### `PUT /v1/transactions/{transaction_id}`
 
 Replaces the whole Transaction as a new revision. Needs `If-Match`. The body is the same as for `POST` and must keep the same `kind`. Response `200`.
 
@@ -560,7 +566,7 @@ Errors: `403 not_permitted`. `409 transaction_deleted`, `account_closed`, `forme
 
 `former_member_affected` means the edit would change a Former Member's Postings. An edit may change the Category, Merchant, Note, date, and Shares between current Members, as long as every Former Member's Postings stay exactly the same.
 
-### `DELETE /v1/transactions/{id}`
+### `DELETE /v1/transactions/{transaction_id}`
 
 Deletes it. Needs `If-Match`. Response `204`.
 
@@ -630,7 +636,7 @@ Request: `{acks: [{id, result}]}`, where `result` is `delivered` or `unreachable
 
 ### Types
 
-`data` holds a copy of everything the bot needs to write the message, so the bot needs no second call. A Transaction in `data` has the shape of `GET /v1/transactions/{id}` as the recipient would see it, so `my_account` and `can_change` are theirs.
+`data` holds a copy of everything the bot needs to write the message, so the bot needs no second call. A Transaction in `data` has the shape of `GET /v1/transactions/{transaction_id}` as the recipient would see it, so `my_account` and `can_change` are theirs.
 
 | `type` | When | To | `data` |
 |---|---|---|---|

@@ -14,8 +14,8 @@ Update this table in the same PR when a repo gains or loses a shared doc.
 
 | Repo | ADRs | Glossary | Contracts |
 |---|---|---|---|
-| `kitty-backend` | All except 0008 | Whole file | `channel-api.yaml` once milestone 1 writes it |
-| `kitty-telegram-bot` | 0001, 0002, 0003, 0005, 0006, 0008, 0010, 0014 | Whole file | `channel-api.yaml` once milestone 1 writes it |
+| `kitty-backend` | All except 0008 | Whole file | `channel-api.yaml` |
+| `kitty-telegram-bot` | 0001, 0002, 0003, 0005, 0006, 0008, 0010, 0014 | Whole file | `channel-api.yaml` |
 | `kitty-ops` | 0002, 0006, 0010 | None | None |
 
 ## Changing a shared doc
