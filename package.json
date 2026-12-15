@@ -1,0 +1,9 @@
+{
+  "name": "kitty",
+  "private": true,
+  "description": "Tools for kitty's CI. The repo holds docs only.",
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0"
+  }
+}
