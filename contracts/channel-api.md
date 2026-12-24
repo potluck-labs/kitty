@@ -4,7 +4,7 @@ Every endpoint and Notification type between a Channel and the backend. Decided 
 
 This file is the source for `contracts/channel-api.yaml`, the OpenAPI file both services build against. If the two disagree, fix this file first, then the YAML.
 
-Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44), and [Write channel-api.yaml 1.1.0](https://github.com/potluck-labs/kitty/issues/68), which added the date cases, `account_closed` on the Default Account, and the amount limits.
+Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44), and [Write channel-api.yaml 1.1.0](https://github.com/potluck-labs/kitty/issues/68), which added the date cases, the rule that a Closed Account can't become the Default Account, and the amount limits.
 
 ## Conventions
 
@@ -38,7 +38,8 @@ A **Channel call** is a request that the Channel makes for itself, not for a Use
 
 - Ids are UUIDv7 strings. A Channel id, such as a Telegram chat id, is never a Kitty id. It is always a string, such as `"-1001234567890"`.
 - Amounts are integer cents in EUR. €36.90 is `3690`.
-- A Transaction `amount` is at most 99,999,999,999 cents (€999,999,999.99). An `opening_balance`, in `POST /v1/me/accounts` and `PATCH /v1/me/accounts/{account_id}`, is from −99,999,999,999 to 99,999,999,999. A value outside these limits doesn't match the schema, so it gets `400 invalid_request`. The bot refuses such amounts in its parser first, so a User never causes this error. An `amount` of zero or below still gets `422 validation_failed` with `amount_not_positive`.
+- A Transaction `amount` is at most 99,999,999,999 cents (€999,999,999.99). An `opening_balance`, in `POST /v1/me/accounts` and `PATCH /v1/me/accounts/{account_id}`, is from -99,999,999,999 to 99,999,999,999.
+- An amount outside these limits doesn't match the schema, so it gets `400 invalid_request`. The bot refuses such amounts in its parser first, so a User never causes this error. An `amount` of zero or below still gets `422 validation_failed` with `amount_not_positive`.
 - Timestamps are RFC 3339 in UTC. Dates are `YYYY-MM-DD`.
 - JSON fields use `snake_case`.
 - A Member, Category, Account, or Group in a response is an object with `id` and `name`, so one call is enough to write one message.
@@ -148,7 +149,7 @@ The backend checks the moment and the zone against the Transaction date. The bot
 | `Europe/Lisbon` | `2026-11-30 23:30` | `2026-11-30T23:30:00Z` | `2026-11-30` | The same moment as the next row, on another date. |
 | `Europe/Berlin` | `2026-12-01 00:30` | `2026-11-30T23:30:00Z` | `2026-12-01` | It is already 1 December in Berlin. |
 | `Europe/Berlin` | `2026-11-02` | `2026-11-02T11:00:00Z` | `2026-11-02` | A date with no time is 12:00 local time. |
-| `Europe/Berlin` | `2026-11-18 18:30` | `2026-11-18T17:30:00Z` | `2026-11-18` | The worked example "Recording with a date". |
+| `Europe/Berlin` | `2026-11-18 18:30` | `2026-11-18T17:30:00Z` | `2026-11-18` | 18:30 in Berlin, in winter time. The worked example "Recording with a date". |
 | `Europe/Berlin` | `2026-03-29 02:30` | `2026-03-29T01:30:00Z` | `2026-03-29` | Doesn't exist: clocks jump from 02:00 to 03:00. It moves forward by the gap, to 03:30 summer time. |
 | `Europe/Berlin` | `2026-10-25 02:30` | `2026-10-25T00:30:00Z` | `2026-10-25` | Happens twice: clocks go back from 03:00 to 02:00. The first one, in summer time. |
 | `America/Santiago` | `2026-09-06 00:00` | `2026-09-06T04:00:00Z` | `2026-09-06` | Doesn't exist: south of the equator, clocks go forward in September, and Chile changes them at midnight, from 00:00 to 01:00. It moves forward to 01:00. |
