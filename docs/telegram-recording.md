@@ -269,6 +269,7 @@ Decided in [Closing an Account that has Transactions](https://github.com/potluck
 - Only the owner closes an Account, with `/account close <name>`. Kitty never closes one on its own.
 - The Account balance must be zero. If it isn't, the bot refuses, shows the balance, and replies with the `/transfer` command to run first. Closing never records a Transaction.
 - The Default Account can't be closed, and the reply points to `/account default <name>`. If it is the User's only open Account, they make another one first. Untracked money can never be closed.
+- A Closed Account can't become the Default Account. `/account default` with it is a problem, and the reply suggests `/account reopen`.
 - `/account reopen <name>` brings the Account back exactly as it was.
 - A Closed Account keeps its name. `/account new` with that name is a problem, and the reply suggests `/account reopen`. A Closed Account can be renamed.
 - `/account delete` on an Account that has Postings beyond its opening balance is a problem, and the reply suggests `/account close`.
@@ -403,6 +404,7 @@ Ana has Bank, her Default Account, and Revolut, which holds €40.
 | `/account close untracked` | A problem: Untracked money can never be closed. |
 | `/expense 12 groceries from:revolut` | A problem: Revolut is closed. The reply suggests `/account reopen revolut`. |
 | `/account new revolut` | A problem: a Closed Account already has that name. The reply suggests `/account reopen revolut`. |
+| `/account default revolut` | A problem: Revolut is closed. The reply suggests `/account reopen revolut`. |
 | Ben edits an old Flat 3B Expense that Ana paid from Revolut, changing the amount | The edit goes through, and Revolut keeps Ana's side. Revolut is no longer at zero, so it shows again in `/account`, marked closed. Ana's Notification says the Account is closed. |
 | `/account reopen revolut` | Revolut is open again, exactly as it was. |
 
