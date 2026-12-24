@@ -4,7 +4,7 @@ Every endpoint and Notification type between a Channel and the backend. Decided 
 
 This file is the source for `contracts/channel-api.yaml`, the OpenAPI file both services build against. If the two disagree, fix this file first, then the YAML.
 
-Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44), and [Write channel-api.yaml 1.1.0](https://github.com/potluck-labs/kitty/issues/68), which added the date cases, the rule that a Closed Account can't become the Default Account, and the amount limits.
+Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44), and [Write channel-api.yaml 1.1.0](https://github.com/potluck-labs/kitty/issues/68), which added the date cases, the rule that a Closed Account can't become the Default Account, and the amount limits. [Name matching on Unicode 17.0](https://github.com/potluck-labs/kitty/issues/70) moved name matching to Unicode 17.0.
 
 ## Conventions
 
@@ -101,7 +101,7 @@ To turn a name into its match key:
 
 Two names match when their keys are equal. An empty key means the name has no letter or digit.
 
-Both services use Unicode 16.0. Each service's CI fails when `unicodedata.unidata_version` (Python) or `process.versions.unicode` (Node) is not `16.0`. A Unicode upgrade is then one change to both services together, and it adds test cases for the new characters.
+Both services use Unicode 17.0: Node 26 in the backend and Python 3.15 in the bot. Each service's CI fails when `process.versions.unicode` (Node) is not `17.0`, or `unicodedata.unidata_version` (Python) is not `17.0.0`. A Unicode upgrade is then one change to both services together, and it adds test cases for the new characters.
 
 | Input | Key | Note |
 |---|---|---|
@@ -123,6 +123,7 @@ Both services use Unicode 16.0. Each service's CI fails when `unicodedata.unidat
 | `ガス` | `ガス` | The voiced mark stays. `カス` doesn't match it. |
 | `किताब` | `किताब` | Devanagari vowel signs stay. `कातब` doesn't match it. |
 | `١٢٣` | `١٢٣` | Arabic-Indic digits stay as they are. `123` doesn't match them. |
+| `꟒` | `ꟓ` | New in Unicode 17.0. Its small letter `ꟓ` is older, so `ꟓ` matches it. Unicode 16.0 gives an empty key. |
 | `Flat 3B` | `flat3b` | |
 | `🏠🏠` | (empty) | No letter or digit. |
 | `!!!` | (empty) | |
