@@ -284,7 +284,7 @@ Decided in [Closing an Account that has Transactions](https://github.com/potluck
 - In a chat with no linked Group, `/start@kitty_bot` makes a Group named after the chat title. Kitty links the chat to it, and the sender becomes its first Member and its Group owner. The bot posts a Join button.
 - If the title is "Personal", or has no letters or digits (such as "🏠🏠" or "!!!"), the Group is named "Group chat". The reply asks for a `/group rename`.
 - The sender must be a User. Otherwise Kitty makes nothing, and the bot replies with a "Sign up first" button. Messages from anonymous admins are ignored.
-- In a chat that is already linked, `/start@kitty_bot` posts the Join button again.
+- In a chat that is already linked, `/start@kitty_bot` posts the Join button again only when the sender is a Member, because only a Member can read the Invite code. A User who is not a Member gets the "not a Member" problem, which says to ask a Member for the Join button.
 
 ### Joining with an Invite code
 
@@ -300,7 +300,7 @@ Decided in [Closing an Account that has Transactions](https://github.com/potluck
 - A chat is linked to at most one Group, and a Group to at most one chat in each Channel. A link to a chat or Group that already has one gets a problem that says to send `/group unlink` first.
 - Any Member may link or unlink. Every Member gets a Notification.
 - `/group link` sends an "Add to a group chat" button, the deep link `t.me/kitty_bot?startgroup=<code>`. The Member picks a chat, Telegram adds the bot if needed, and the bot gets `/start@kitty_bot <code>` there and links the chat. The code is a Link code, not an Invite code: no one joins a Group with it. It works once, stops working after 1 hour, and a new `/group link` cancels it.
-- Removing the bot from the chat keeps the link. If the bot is added again, the chat works with its Group at once.
+- Removing the bot from the chat removes the link. The Group and its Transactions stay, and each User Member gets a private Notification. If the bot is added again, `/group link` links the Group to the chat.
 - A Group's own id never changes. The link stores the Telegram chat id as a value that can change. When a group becomes a supergroup, the bot sends the backend the new chat id. It does this when it sees `migrate_to_chat_id` or `migrate_from_chat_id`, or when a send fails with `migrate_to_chat_id`. After a failed send, it also sends again.
 
 ### Group names
@@ -416,7 +416,7 @@ Ana has Bank, her Default Account, and Revolut, which holds €40.
 | Ben taps Join | His private chat opens, and he joins at once. The group chat gets "Ben joined Flat 3B". |
 | Cara taps Join | She is new to Kitty. She sees the privacy notice, taps "I agree", and joins. |
 | Ben taps Join again | "You are already in Flat 3B." |
-| Someone sends `/start@kitty_bot` again | The bot posts the Join button again, with the same Invite code. |
+| A Member sends `/start@kitty_bot` again | The bot posts the Join button again, with the same Invite code. |
 | Dan, who is not a User, sends `/start@kitty_bot` in a new chat | Kitty makes nothing. The bot replies with a "Sign up first" button. |
 | An anonymous admin sends `/start@kitty_bot` | Ignored. |
 | Ana sends `/start@kitty_bot` in a chat titled "🏠🏠" | Kitty makes a Group named "Group chat". The reply asks for a `/group rename`. |
@@ -439,7 +439,7 @@ Ana has Bank, her Default Account, and Revolut, which holds €40.
 | Ben taps a forwarded copy of the same button | A problem: the button has already been used. |
 | Ana links Lisbon trip to a second chat | A problem: Lisbon trip already has a chat. Send `/group unlink` first. |
 | Ana links Flat 3B to "Portugal 🇵🇹" | A problem: this chat already records for Lisbon trip. |
-| Cara removes the bot from "Flat 3B", then adds it again | The chat still records for Flat 3B. Kitty makes no new Group. |
+| Cara removes the bot from "Flat 3B", then adds it again | The link is gone, and each User Member hears about it privately. `/group link` links Flat 3B to the chat again. `/start@kitty_bot` there would make a new Group. |
 | `/group unlink` in the "Flat 3B" chat | The link is removed. Flat 3B and its Transactions stay. |
 
 **When Telegram changes the chat id**
