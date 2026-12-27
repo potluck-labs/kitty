@@ -284,7 +284,7 @@ Decided in [Closing an Account that has Transactions](https://github.com/potluck
 - In a chat with no linked Group, `/start@kitty_bot` makes a Group named after the chat title. Kitty links the chat to it, and the sender becomes its first Member and its Group owner. The bot posts a Join button.
 - If the title is "Personal", or has no letters or digits (such as "🏠🏠" or "!!!"), the Group is named "Group chat". The reply asks for a `/group rename`.
 - The sender must be a User. Otherwise Kitty makes nothing, and the bot replies with a "Sign up first" button. Messages from anonymous admins are ignored.
-- In a chat that is already linked, `/start@kitty_bot` posts the Join button again only when the sender is a Member, because only a Member can read the Invite code. Anyone else gets the "not a Member" problem, which says to ask a Member for the Join button.
+- In a chat that is already linked, `/start@kitty_bot` posts the Join button again only when the sender is a Member, because only a Member can read the Invite code. A User who is not a Member gets the "not a Member" problem, which says to ask a Member for the Join button.
 
 ### Joining with an Invite code
 
