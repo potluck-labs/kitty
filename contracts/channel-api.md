@@ -4,7 +4,7 @@ Every endpoint and Notification type between a Channel and the backend. Decided 
 
 This file is the source for `contracts/channel-api.yaml`, the OpenAPI file both services build against. If the two disagree, fix this file first, then the YAML.
 
-Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44), and [Write channel-api.yaml 1.1.0](https://github.com/potluck-labs/kitty/issues/68), which added the date cases, the rule that a Closed Account can't become the Default Account, and the amount limits. [Name matching on Unicode 17.0](https://github.com/potluck-labs/kitty/issues/70) moved name matching to Unicode 17.0.
+Later tickets added their endpoints and fields: [Leaving a Group, removing a Member, and the Invite code lifecycle](https://github.com/potluck-labs/kitty/issues/42), [Dates and time zones for Transactions and statistics](https://github.com/potluck-labs/kitty/issues/43), [Closing an Account that has Transactions](https://github.com/potluck-labs/kitty/issues/44), and [Write channel-api.yaml 1.1.0](https://github.com/potluck-labs/kitty/issues/68), which added the date cases, the rule that a Closed Account can't become the Default Account, and the amount limits. [Name matching on Unicode 17.0](https://github.com/potluck-labs/kitty/issues/70) moved name matching to Unicode 17.0. [Write channel-api.yaml 1.3.0](https://github.com/potluck-labs/kitty/issues/76) added `group_changed` and `sender_has_no_side`, and settled open questions about edits, deletes, and the `Idempotency-Key`.
 
 ## Conventions
 
@@ -23,7 +23,7 @@ The backend sends a `Kitty-API-Version` response header on every response, inclu
 | `Authorization` | Every request except `GET /health` | `Bearer <Channel API key>`. The key tells the backend which Channel calls. |
 | `Kitty-Actor` | Every request except `GET /health`, `GET /v1/privacy-notice`, and Channel calls | The acting Channel identity, such as the Telegram user id. |
 | `Kitty-Actor-Username` | Every request that has `Kitty-Actor` | The actor's Telegram @username without the `@`. Left out if they have none. The backend stores the latest one on the Channel identity. A username is unique in Telegram at any one time, so the backend also removes the same username from every other Channel identity in that Channel. |
-| `Idempotency-Key` | Every `POST`, `PUT`, `PATCH`, and `DELETE`, except `POST /v1/notifications/acks` | Made from the Telegram update, so a retry of the same update sends the same key: `tg:<chat_id>:<message_id>` for a command, `tg:cb:<callback_query_id>` for a button press, and `tg:upd:<update_id>` for a chat event. A draft gets a UUID when the bot creates it, and the bot stores the UUID with the draft. |
+| `Idempotency-Key` | Every `POST`, `PUT`, `PATCH`, and `DELETE`, except `POST /v1/notifications/acks` | Made from the Telegram update, so a retry of the same update sends the same key: `tg:<chat_id>:<message_id>` for a command, `tg:cb:<callback_query_id>` for a button press, and `tg:upd:<update_id>` for a chat event. When one update leads to a second write, the key of the second write has a suffix, such as `tg:cb:<callback_query_id>:join` or `tg:<chat_id>:<message_id>:link`. A call that comes from no update, such as a lease renewal, gets a UUID, and its retries reuse the UUID. A draft gets a UUID when the bot creates it, and the bot stores the UUID with the draft. |
 | `If-Match` | `PUT` and `DELETE` on a Transaction only | The `ETag` value, with its quotes, such as `If-Match: "1"`. |
 
 A **Channel call** is a request that the Channel makes for itself, not for a User. It has no `Kitty-Actor`, and it never gets `actor_not_registered` or `notice_not_accepted`. Only these are Channel calls:
@@ -76,7 +76,7 @@ Every error is RFC 9457 Problem Details with a stable `code`.
 | 403 | `actor_not_registered` | No User has this Channel identity. The bot shows the privacy notice. |
 | 403 | `notice_not_accepted` | The User hasn't accepted the current notice. Carries `current_version`. Every endpoint returns it except reading and accepting the notice, the export, Erasure, and Channel calls. A User who refuses new terms can still take their data and leave. |
 | 403 | `not_permitted` | The User can see it but may not do this. |
-| 404 | `not_found` | It doesn't exist, or the User can't see it. This applies everywhere a request names it: in the path or in the body. |
+| 404 | `not_found` | It doesn't exist, or the User can't see it. This applies everywhere a request names it: in the path or in the body. The one exception is the `group_id` of a Transaction `PUT`, which gets `group_changed`. |
 | 409 | `request_in_progress` | A request with this `Idempotency-Key` is still running. |
 | 409 | one code per rule | A domain rule refuses the request. Each endpoint lists its codes. |
 | 412 | `revision_conflict` | The `If-Match` revision is not the current one. Carries `current_revision`. |
@@ -84,7 +84,7 @@ Every error is RFC 9457 Problem Details with a stable `code`.
 | 422 | `validation_failed` | Carries `errors: [{field, code}]`. Each endpoint lists its field codes. |
 | 428 | `if_match_required` | A Transaction `PUT` or `DELETE` has no `If-Match`. |
 
-The idempotency check runs before the revision check. "Errors" under each endpoint below lists only the codes added to this table.
+The idempotency check runs before the revision check. On a deleted Transaction, `409 transaction_deleted` wins over `412 revision_conflict`. "Errors" under each endpoint below lists only the codes added to this table.
 
 ## Name matching
 
@@ -505,6 +505,7 @@ Decided in [Dates and time zones for Transactions and statistics](https://github
 - `percent` is a JSON number above 0 with at most two decimal places. The percentages must add up to exactly 100, so a three-way split is `33.34`, `33.33`, `33.33`. More decimal places get `422 validation_failed` with `percent_invalid`.
 - The backend computes the Shares in cents and gives any leftover cent to a random Member, as `docs/telegram-recording.md` says.
 - On an edit, if the `amount` and the `split` are the same as in the previous revision, every Share stays as it was. The leftover cent does not move. The backend picks a new random Member only when the amount or the Split changes.
+- Two Splits are the same when they have the same `kind`, the same Members, and, for `exact` and `percent`, the same number for each Member. The order doesn't matter.
 
 ### The `account_id` rule
 
@@ -513,6 +514,7 @@ Decided in [Dates and time zones for Transactions and statistics](https://github
 - **Record**: when `account_id` is missing, the sender's side uses their Default Account, or Untracked money if they have none. Income with no Account is an error. Another Member's side always goes to that Member's Untracked money.
 - **Edit**: when `account_id` is missing and the person on that side is unchanged, their Account stays, even if it is now a Closed Account. When the person changed, the new side follows the record rule.
 - `account_id` must be the sender's own Account and not Untracked money.
+- When the sender is not on either side of the money, such as with `by:@ben`, an `account_id` gets `sender_has_no_side`. A Loan or Settlement where the sender is neither Member gets `403 not_permitted` instead.
 
 ### Response
 
@@ -569,6 +571,7 @@ Errors: `404 not_found`: a `group_id`, `category_id`, or `account_id` the sender
 | `category_not_in_group` | The Category belongs to another Group the sender is in. |
 | `percent_invalid` | A percentage is zero or below, or has more than two decimal places. |
 | `account_is_untracked` | `account_id` is Untracked money. |
+| `sender_has_no_side` | The request has an `account_id`, but the sender is not on either side of the money, such as an Expense that another Member paid. The field is `account_id`. |
 | `same_account` | A Transfer's two Accounts are the same. |
 | `same_member` | A Loan or Settlement names one Member on both sides. |
 | `no_account` | Income, and the sender has no Account yet. |
@@ -579,7 +582,7 @@ Also `409 account_closed` when `account_id`, `from_account_id`, or `to_account_i
 
 ### `GET /v1/transactions/{transaction_id}`
 
-Returns the current revision, including one that was deleted, with `deleted_at` set.
+Returns the current revision. A deleted Transaction comes back as it was before the delete, with `deleted_at` set. Its `revision` and the `ETag` also stay at the last revision before the delete.
 
 Who may read it:
 
@@ -590,11 +593,15 @@ Anyone else gets `404 not_found`, and a former Member too. The same rule decides
 
 ### `PUT /v1/transactions/{transaction_id}`
 
-Replaces the whole Transaction as a new revision. Needs `If-Match`. The body is the same as for `POST` and must keep the same `kind`. Response `200`.
+Replaces the whole Transaction as a new revision. Needs `If-Match`. The body is the same as for `POST` and must keep the same `kind` and the same `group_id`. Response `200`.
 
-Writes `transaction_edited`, and `untracked_money_added` for a new person whose side went to Untracked money.
+Writes `transaction_edited`, and `untracked_money_added` for a User who is new on that side of the money and whose side went to Untracked money. A User who was already there gets `transaction_edited`.
 
-Errors: `403 not_permitted`. `409 transaction_deleted`, `account_closed`, `former_member_affected`. `412 revision_conflict`. `428 if_match_required`. `422 validation_failed` with the codes above, plus `kind_changed`.
+Errors: `403 not_permitted`. `409 transaction_deleted`, `account_closed`, `former_member_affected`. `412 revision_conflict`. `428 if_match_required`. `422 validation_failed` with the codes above, plus `kind_changed` and `group_changed`.
+
+An edit can't move a Transaction to another Group. Any `group_id` other than the Transaction's own gets `group_changed` on the field `group_id`. This includes a Group that the sender can't see, so the answer never says whether that Group exists. This is the one exception to `404 not_found` for a Group named in a body.
+
+`transaction_deleted` wins over `revision_conflict`, so a late edit learns that the Transaction was deleted, not that its revision is old.
 
 `former_member_affected` means the edit would change a Former Member's Postings. An edit may change the Category, Merchant, Note, date, and Shares between current Members, as long as every Former Member's Postings stay exactly the same.
 
@@ -605,6 +612,8 @@ Deletes it. Needs `If-Match`. Response `204`.
 Writes `transaction_deleted`.
 
 Errors: `403 not_permitted`. `409 transaction_deleted`, `former_member_affected`. `412 revision_conflict`. `428 if_match_required`.
+
+`transaction_deleted` wins over `revision_conflict`, as for an edit.
 
 There is no list of Transactions in the MVP. The export holds all of them.
 
@@ -663,8 +672,9 @@ Request: `{acks: [{id, result}]}`, where `result` is `delivered` or `unreachable
 - The actor never gets a Notification about their own action.
 - **Group** below means: one Notification to the Group's linked chat. If the Group has no chat, one Notification to each User Member in their private chat instead.
 - On one Transaction change, a User gets at most one Notification. `untracked_money_added` replaces `transaction_recorded` or `transaction_edited` for that User.
+- On an edit, `untracked_money_added` goes only to a User who is new on that side of the money. A User who was already there gets `transaction_edited`.
 - `transaction_recorded` is written only when `origin_chat_id` is missing or is not the Group's linked chat. People in the linked chat already see the receipt there.
-- Being in the chat does not make someone a Member, and Kitty can't know who is in a Telegram chat. So a Party who is not in the linked chat sees no receipt and gets no `transaction_recorded`. This is accepted for the MVP. That Party still sees the change in `/balances` and in the export, and edits and deletes always notify them.
+- Being in the chat does not make someone a Member, and Kitty can't know who is in a Telegram chat. So a Party who is not in the linked chat sees no receipt and gets no `transaction_recorded`. This is accepted for the MVP. That Party still sees the change in `/balance` and in the export, and edits and deletes always notify them.
 
 ### Types
 
@@ -673,7 +683,7 @@ Request: `{acks: [{id, result}]}`, where `result` is `delivered` or `unreachable
 | `type` | When | To | `data` |
 |---|---|---|---|
 | `transaction_recorded` | A new Transaction, by the rule above | Each Party except the recorder | `{transaction, my_share}` |
-| `untracked_money_added` | A revision puts money in a User's Untracked money | That User | `{transaction, amount, direction: paid\|received, my_share}` |
+| `untracked_money_added` | A revision puts money in a User's Untracked money. An edit writes it only if the User is new on that side of the money. | That User | `{transaction, amount, direction: paid\|received, my_share}` |
 | `transaction_edited` | An edit | The recorder of revision 1, the Parties of the previous revision, and the Parties of the new revision. So a Member whom the edit removes from the Split still learns about it. | `{previous, current, edited_by}` |
 | `transaction_deleted` | A delete | The recorder of revision 1 and the Parties of the last revision | `{transaction, deleted_by}` |
 | `member_joined` | A User joins | Group | `{group, member}` |
