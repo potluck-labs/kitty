@@ -84,12 +84,15 @@ Decided in [Dates and time zones for Transactions and statistics](https://github
 - **Account**: the sender's own side, paying or receiving, uses their Default Account unless `from:` or `into:` names another. Income goes into the sender's Default Account unless the command names another. A User with no Account yet has no Default Account. Their own side then uses their Untracked money, and Income gets a problem that asks them to make an Account first. Another Member's side, such as a Payer named with `by:` or the receiver of a Loan or Settlement, goes to that Member's Untracked money. That Member moves it to one of their Accounts by an edit, with `from:` if they paid or `into:` if they received (ADR 0012).
 - **Group in a group chat**: always the Group linked to the chat. An `in:` naming another Group is a problem that points to the private chat. A chat with no linked Group gets a reply asking someone to link it.
 - **Group in a private chat**: `in:` wins. Without it, the Group is the one of the sender's Groups that holds every Member the command names (`split:`, `by:`, the borrower, or the payee). If no other Member is named, it is the sender's Personal Group. Zero or two or more matching Groups is a problem that lists the candidates.
-- **Settlement balance**: without `shared` or `loan`, the bot reads the balances between the two Members. If only one of them is non-zero, it uses that one. If both are zero or both are non-zero, it is a problem. When both are zero, a Settlement would make a new balance in the other direction, which is most likely a mistake. A Member who means it names `shared` or `loan`. The receipt always says which balance it used.
+- **Settlement balance**: without `shared` or `loan`, the bot reads the balances between the two Members and counts only what the payer owes the payee. The receipt always says which balance it used.
+  - The payer owes the payee on one balance: the bot uses it.
+  - On both: a problem that shows both amounts and asks for `shared` or `loan`.
+  - On none: a problem, because the Settlement would make a new debt. If the payee owes the payer instead, the reply shows the command the other way around, such as `/settle 20 me by:@ana`. A Member who means to pay ahead names `shared` or `loan`.
 
 ### Chat rules
 
 - `/transfer` and `/income` in a group chat record nothing. The bot replies with an "Open private chat" button.
-- A receipt in a group chat leaves out the Account, because other Members never see a Member's Accounts. When the sender is the Payer, they get a private line, "Paid from your Cash (default)". When another Member's money moved, that Member gets a Notification that it went to their Untracked money, and it lets them pick an Account. A receipt in the private chat names the Account.
+- A receipt in a group chat leaves out the Account, because other Members never see a Member's Accounts. When the sender is on a side of the money, they get a private line, also for a Loan or a Settlement: "Paid from your Bank" if they paid or lent it, or "Received into your Bank" if they received it. The Default Account gets "(default)" after its name, as in "Paid from your Cash (default)". When another Member's money moved, that Member gets a Notification that it went to their Untracked money, and it lets them pick an Account. A receipt in the private chat names the Account.
 - Command menus differ by chat type. In private chats: `/expense /transfer /income /loan /settle /balance /stats /group /member /category /account /timezone /help /privacy /export /erase`. In group chats: `/expense /loan /settle /balance /stats /group /member /category /help`.
 
 ### Edit and Delete
@@ -97,12 +100,14 @@ Decided in [Dates and time zones for Transactions and statistics](https://github
 Every receipt has Edit and Delete buttons, and they stay for good. The backend checks the presser's rights and the current revision on every press. A press by someone who may not change the Transaction gets a popup only they see.
 
 - **Edit**: the bot replies with the Transaction written out as a command the User can tap to copy, and asks for a reply with the corrected command.
-  - The written-out command always includes `by:` and `in:`. Without them, the reply would read `by:` and the Group from the presser, so an edit by Ben would make Ben the Payer of Ana's Expense.
-  - The written-out command never includes `from:` or `into:`, so a group chat never sees a Member's Account. A reply that leaves them out keeps the Account each Member had, as long as that Member's side is unchanged (as decided in [Who may record, edit, or delete a Transaction](https://github.com/potluck-labs/kitty/issues/22)). A reply that names one changes it, under the same rules as when recording.
+  - The written-out command gives the same Transaction when it is sent back unchanged. It always includes `by:` and `in:` where the kind has them. A reply without `by:` means the sender, as when recording, so an edit by Ben would make Ben the Payer of Ana's Expense.
+  - An edit never moves a Transaction to another Group. `in:` in a reply must name the Transaction's own Group, and any other Group is a problem. A reply without `in:` keeps the Group.
+  - The written-out command leaves out `split:` only when the Split is equal between exactly the current Members. If Dan joined Flat 3B after the Expense, the command lists the three old Members, so he doesn't get a Share by accident.
+  - The written-out command never includes `from:` or `into:`, so a group chat never sees a Member's Account. A Transfer is the only kind whose command names Accounts, because they are required. A reply that leaves the Account out keeps the Account each Member had, as long as that Member's side is unchanged (as decided in [Who may record, edit, or delete a Transaction](https://github.com/potluck-labs/kitty/issues/22)). A reply that names one changes it, under the same rules as when recording.
   - The written-out command never includes `on:`. A reply without `on:` keeps the date and time. A reply with `on:` re-dates the Transaction in the replier's time zone.
-  - The bot's message names the Transaction and its revision, such as "Editing Expense #1234, revision 1". The bot reads them back from the replied-to message, so it stores nothing between the press and the reply.
+  - The last line of the bot's message is a reference. It holds the Transaction id, the revision, and the message id of the receipt. The bot reads them back from the replied-to message, so it stores nothing between the press and the reply. It reads only the last line, and only in a message it sent itself, because people type the Merchant and the Note above it.
   - The bot's message uses Telegram's ForceReply, set to selective, so the reply box opens for the presser only. A reply to that message is an edit. The same command sent without the reply records a new Transaction.
-  - Apart from the kept Accounts, the reply replaces the whole Transaction as a new revision, sent with `If-Match`. It must be the same kind of Transaction. The reply is a new message, so it has its own `Idempotency-Key`. The bot edits the original receipt to show the new revision.
+  - Apart from the Accounts, the date, and the Group it keeps, the reply replaces the whole Transaction as a new revision, sent with `If-Match`. It must be the same kind of Transaction. The reply is a new message, so it has its own `Idempotency-Key`. The bot edits the original receipt to show the new revision.
 - **Delete**: the receipt changes in place to "Delete this? Yes / No". Yes changes it to "Deleted: …" with no buttons.
 
 ### Examples
@@ -161,7 +166,7 @@ In a group chat, `/transfer` and `/income` record nothing. The bot replies with 
 | Command | What it records |
 |---|---|
 | `/settle 23.40 @ana shared` | Sent by Ben: Ben paid Ana €23.40 from his Default Account, against the Shared balance. The money goes to Ana's Untracked money. |
-| `/settle 23.40 @ana` | The same, if only one balance between them is non-zero. If Ben owes Ana on both, or on neither, the bot sends a problem asking for `shared` or `loan`. |
+| `/settle 23.40 @ana` | The same, if Ben owes Ana on the Shared balance only. If he owes her on both balances, the bot sends a problem that shows both amounts and asks for `shared` or `loan`. |
 | `/settle 50 @ana loan from:bank` | Sent by Ben: Ben paid Ana €50 from Bank, against the Loan balance. The money goes to Ana's Untracked money. |
 | `/settle 23.40 me shared by:@ben` | Sent by Ana: Ana records that Ben paid her. The money comes from Ben's Untracked money and goes to Ana's Default Account. |
 | `/settle 23.40 me shared by:@ben into:bank` | The same, into Ana's Bank. |
@@ -181,7 +186,7 @@ In a group chat, `/transfer` and `/income` record nothing. The bot replies with 
 | `/income 50 untracked` | Income can't go into Untracked money. |
 | `/loan 50 @ben into:bank` | Sent by Ana: `into:` is allowed only when the sender received the money. |
 | `/loan 50 jo` | Sent when the Group has Jonas but no "Jo": a prefix never selects a Member. The reply lists the closest Members. |
-| `/settle 20 @ana` | Sent by Ben when neither balance with Ana is open: a Settlement would make Ana owe Ben. The reply asks for `shared` or `loan`. |
+| `/settle 20 @ana` | Sent by Ben when he owes Ana nothing: the Settlement would make a new debt. If Ana owes Ben instead, the reply shows `/settle 20 me by:@ana`. |
 | `/expense 12 groceries when:yesterday` | `when:` is not a key. The reply lists the keys. |
 
 **Dates, in Ana's private chat**
@@ -204,7 +209,7 @@ Ana's time zone is Europe/Berlin. It is 20 Nov 2026, 15:00 in Berlin.
 
 1. Ana sends `/expense 36.90 groceries at:lidl from:bank`. The receipt leaves out Bank.
 2. Ben taps Edit on the receipt. He may, because he has a Share.
-3. The bot replies "Editing Expense #1234, revision 1" with `` `/expense 36.90 groceries at:lidl by:@ana in:flat3b` `` for him to copy. The reply box opens for Ben only.
+3. The bot replies with `` `/expense 36.90 groceries at:lidl by:@ana in:flat3b` `` for him to copy. There is no `split:`, because Ana, Ben, and Cara share equally and are still all the Members. The last line is the reference to the Transaction, revision 1, and the receipt. The reply box opens for Ben only.
 4. Ben replies to that message with `/expense 39.60 groceries at:lidl by:@ana in:flat3b`.
 5. The bot saves revision 2 and edits the receipt to show €39.60. Ana is still the Payer, and her side still comes from Bank, because the reply names no `from:`.
 
@@ -575,6 +580,35 @@ A separate case, in a Group whose only Category is Other:
 | Command | What happens |
 |---|---|
 | `/category delete other` | A problem: a Group keeps at least one Category. |
+
+## Balances
+
+`/balance` shows who owes whom. It follows the grammar above and records nothing.
+
+| Command | What it shows | Where |
+|---|---|---|
+| `/balance` | Every pair with an open balance in the Group linked to the chat. | Group |
+| `/balance` | The sender's open balances in every Group, then their Account balances. | Private |
+| `/balance in:<group>` | Every pair with an open balance in that Group, as in a group chat. | Private |
+
+- The view of a Group has one line for each pair, such as "Ben owes Ana €12.30". Loans get their own lines, such as "Ben owes Ana €50.00 in Loans", so that a Member knows which balance to settle.
+- The sender's own view writes each line from their side with the Group's name, such as "Ben owes you €12.30" in Flat 3B. Balances in two Groups are never added up. The Account balances after them look as in `/account`.
+- When no balance is open, the reply says "Everyone is settled." in place of the balance lines.
+- `/balance` takes no other argument. Anything else is a problem.
+- In a group chat, the Group is always the linked one, as for recording. The reply never shows an Account.
+
+### Examples
+
+Ana is in Personal, Flat 3B (with Ben and Cara), and Lisbon trip (with Ben). In Flat 3B, Ben owes Ana €12.30 and another €50 from a Loan, and Cara owes Ben €4. In Lisbon trip, Ana owes Ben €20.
+
+| Command | What happens |
+|---|---|
+| `/balance` in the Flat 3B chat | Three lines: "Ben owes Ana €12.30", "Ben owes Ana €50.00 in Loans", and "Cara owes Ben €4.00". |
+| `/balance` in Ana's private chat | For Flat 3B, "Ben owes you €12.30" and "Ben owes you €50.00 in Loans". For Lisbon trip, "You owe Ben €20.00". Then her Accounts with their balances. Cara's debt to Ben isn't Ana's, so it isn't there. |
+| `/balance in:flat3b` in Ana's private chat | The same three lines as in the Flat 3B chat, and no Accounts. |
+| `/balance in:lisbon` in the Flat 3B chat | A problem: this chat is for Flat 3B, so the reply points to the private chat. |
+| `/balance @ben` | A problem: `/balance` takes no Member. |
+| `/balance` in the Flat 3B chat, after everyone has paid | "Everyone is settled." |
 
 ## Dates and time zones
 
