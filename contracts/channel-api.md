@@ -514,7 +514,7 @@ Decided in [Dates and time zones for Transactions and statistics](https://github
 - **Record**: when `account_id` is missing, the sender's side uses their Default Account, or Untracked money if they have none. Income with no Account is an error. Another Member's side always goes to that Member's Untracked money.
 - **Edit**: when `account_id` is missing and the person on that side is unchanged, their Account stays, even if it is now a Closed Account. When the person changed, the new side follows the record rule.
 - `account_id` must be the sender's own Account and not Untracked money.
-- When the sender is not on either side of the money, such as with `by:@ben`, an `account_id` gets `sender_has_no_side`.
+- When the sender is not on either side of the money, such as with `by:@ben`, an `account_id` gets `sender_has_no_side`. A Loan or Settlement where the sender is neither Member gets `403 not_permitted` instead.
 
 ### Response
 
@@ -599,9 +599,9 @@ Writes `transaction_edited`, and `untracked_money_added` for a User who is new o
 
 Errors: `403 not_permitted`. `409 transaction_deleted`, `account_closed`, `former_member_affected`. `412 revision_conflict`. `428 if_match_required`. `422 validation_failed` with the codes above, plus `kind_changed` and `group_changed`.
 
-An edit can't move a Transaction to another Group. Any `group_id` other than the Transaction's own gets `group_changed`, on the field `group_id`, also one that the sender can't see. So the answer never says whether that Group exists. This is the one exception to `404 not_found` for a Group named in a body.
+An edit can't move a Transaction to another Group. Any `group_id` other than the Transaction's own gets `group_changed` on the field `group_id`. This includes a Group that the sender can't see, so the answer never says whether that Group exists. This is the one exception to `404 not_found` for a Group named in a body.
 
-`transaction_deleted` wins over `revision_conflict`, so a late edit of a deleted Transaction gets the useful answer.
+`transaction_deleted` wins over `revision_conflict`, so a late edit learns that the Transaction was deleted, not that its revision is old.
 
 `former_member_affected` means the edit would change a Former Member's Postings. An edit may change the Category, Merchant, Note, date, and Shares between current Members, as long as every Former Member's Postings stay exactly the same.
 
@@ -683,7 +683,7 @@ Request: `{acks: [{id, result}]}`, where `result` is `delivered` or `unreachable
 | `type` | When | To | `data` |
 |---|---|---|---|
 | `transaction_recorded` | A new Transaction, by the rule above | Each Party except the recorder | `{transaction, my_share}` |
-| `untracked_money_added` | A revision puts money in a User's Untracked money. On an edit, only if the User is new on that side. | That User | `{transaction, amount, direction: paid\|received, my_share}` |
+| `untracked_money_added` | A revision puts money in a User's Untracked money. An edit writes it only if the User is new on that side of the money. | That User | `{transaction, amount, direction: paid\|received, my_share}` |
 | `transaction_edited` | An edit | The recorder of revision 1, the Parties of the previous revision, and the Parties of the new revision. So a Member whom the edit removes from the Split still learns about it. | `{previous, current, edited_by}` |
 | `transaction_deleted` | A delete | The recorder of revision 1 and the Parties of the last revision | `{transaction, deleted_by}` |
 | `member_joined` | A User joins | Group | `{group, member}` |

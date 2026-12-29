@@ -1546,7 +1546,7 @@ paths:
 
         The bot always sends `happened_at`: the Telegram message's send time, or the time from `on:`. "Defaults to now" is only a fallback for other Channels. The backend stores `happened_on` from the sender's time zone (ADR 0014).
 
-        `account_id` is always the sender's own side. When it is missing, the sender's side uses their Default Account, or Untracked money if they have none. Income with no Account is an error. Another Member's side always goes to that Member's Untracked money. A sender who is not on either side of the money can't send an `account_id`. It gets `sender_has_no_side`.
+        `account_id` is always the sender's own side. When it is missing, the sender's side uses their Default Account, or Untracked money if they have none. Income with no Account is an error. Another Member's side always goes to that Member's Untracked money. When the sender is not on either side of the money, an `account_id` gets `sender_has_no_side`. A Loan or Settlement where the sender is neither Member gets `403 not_permitted` instead.
 
         Writes `transaction_recorded` and `untracked_money_added` as the Notification rules say. `transaction_recorded` is written only when `origin_chat_id` is missing or is not the Group's linked chat.
       parameters:
@@ -1692,8 +1692,8 @@ paths:
         - If the `amount` and the `split` are the same as in the previous revision, every Share stays as it was. The leftover cent does not move. The backend picks a new random Member only when the amount or the Split changes.
         - Two Splits are the same when they have the same `kind`, the same Members, and, for `exact` and `percent`, the same number for each Member. The order doesn't matter.
         - An edit may change the Category, Merchant, Note, date, and Shares between current Members, as long as every Former Member's Postings stay exactly the same. Otherwise it gets `former_member_affected`.
-        - An edit can't move a Transaction to another Group. Any `group_id` other than the Transaction's own gets `group_changed`, on the field `group_id`, also one that the sender can't see. So the answer never says whether that Group exists. This is the one exception to `404 not_found` for a Group named in a body.
-        - `transaction_deleted` wins over `revision_conflict`, so a late edit of a deleted Transaction gets the useful answer.
+        - An edit can't move a Transaction to another Group. Any `group_id` other than the Transaction's own gets `group_changed` on the field `group_id`. This includes a Group that the sender can't see, so the answer never says whether that Group exists. This is the one exception to `404 not_found` for a Group named in a body.
+        - `transaction_deleted` wins over `revision_conflict`, so a late edit learns that the Transaction was deleted, not that its revision is old.
 
         Writes `transaction_edited`, and `untracked_money_added` for a User who is new on that side of the money and whose side went to Untracked money. A User who was already there gets `transaction_edited`.
       parameters:
@@ -3233,7 +3233,7 @@ components:
             transaction: {$ref: '#/components/schemas/Transaction'}
             my_share: {$ref: '#/components/schemas/MyShare'}
     NotificationUntrackedMoneyAdded:
-      description: A revision puts money in a User's Untracked money. On an edit, only if the User is new on that side. To that User. It replaces `transaction_recorded` or `transaction_edited` for them.
+      description: A revision puts money in a User's Untracked money. To that User. An edit writes it only if the User is new on that side of the money. It replaces `transaction_recorded` or `transaction_edited` for them.
       type: object
       required: [id, type, recipient, created_at, data]
       properties:
